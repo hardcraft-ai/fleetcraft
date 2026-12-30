@@ -183,6 +183,42 @@ invoices never suspend a device by themselves: a person decides, and sees what g
 Only signed releases; the device checks the signature. A release holds the version, a hash, the hardware it fits, the
 changes and a list of components (SBOM). For battery devices also a lowest charge and a time window.
 
+## Maintenance: from a distance first, on site when needed
+
+An alarm says that something is wrong. A **task** says what is done about it, by whom and by when. Every task is either
+remote or on site, and the difference matters: a visit costs far more than a command.
+
+`alarm or plan -> remote steps -> solved | visit -> work done -> checked -> closed`
+
+**Remote steps** are tried first, in the order the device type gives: ask for status, restart, restore settings, update or go
+back (OTA, as a campaign or for one device), change the operator profile. Each has a limit of tries, so that a
+device is not restarted for ever. Steps marked safe may run by themselves; the rest wait for a person.
+
+**A visit is needed** when the remote steps are used up or the reason cannot be reached from a distance: an empty battery, a
+hub without power or network, a broken or stolen device, a failed update that did not go back, moisture, a lid opened,
+calibration due.
+
+| A visit alarm holds | Why |
+|---|---|
+| Place, map, photo of the mounting, access and keys, contact | to find it and get in |
+| Likely reason and what was already tried | not to do it again |
+| Parts and tools, right device type, version and SIM | one trip, not two |
+| How many devices are silent because of it, which customer | order of urgency |
+| Time promised to the customer, time left | escalation when nobody takes it |
+| Other work near by: batteries, calibrations, hubs to move | same trip |
+
+- The alarm goes to whoever is on duty for the area. If it is not accepted in time, it goes to the next one.
+- **On site with a phone:** scan the device, see its state, do the work, swap if needed. The phone works without a network
+  and sends the work later. Before leaving, the device must have been heard with good reception: *checked* comes from the
+  device, not from the person.
+- The work leaves a record: who, when, what, parts, photos. It belongs to the device, and a swap starts a new placement.
+- Someone working on a device silences its alarms until a given time.
+- Planned work comes from the same list: battery forecast, calibration dates, certificates, networks to be closed.
+- Time and parts can become lines for billing, if the agreement says so.
+
+Figures to follow: share solved from a distance, visits per 100 devices a year, second visits for the same fault, time from
+alarm to repair. They show which device type or place is costly to keep.
+
 ## Rights
 
 A role is given for an area and holds for everything below it. Users and groups come from the organisation's own sign-in
@@ -236,7 +272,7 @@ next wake-up. When an uplink breaks, the hub keeps the events and sends them lat
 
 ## Views
 
-Overview, devices (search, saved views, bulk actions), budgets (data, energy), SIMs (state, use, cost, findings), customers and billing periods (cost, price, margin, checks), hub (what it hears, what would go silent without it), device, map and
+Overview, devices (search, saved views, bulk actions), budgets (data, energy), SIMs (state, use, cost, findings), tasks and visits (list, map, calendar), customers and billing periods (cost, price, margin, checks), hub (what it hears, what would go silent without it), device, map and
 floor plan, live traffic, installing with a phone (scan, choose the place, see the reception at once), campaigns, alarms,
 audit log. State is shown with text or shape as well as colour.
 

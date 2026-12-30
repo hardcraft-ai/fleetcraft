@@ -21,7 +21,7 @@
 3. Core: areas, places, devices, reception, rights, audit log, REST and MCP.
 4. Hub and device pages.
 5. Alarms: cause first, acknowledging, routing.
-6. Installing with a phone, map and floor plan.
+6. Installing and visits with a phone, tasks, map and floor plan.
 7. Campaigns, first on a test bench.
 8. Budgets: energy from counters and measured figures, data split by purpose. The simulator gets both from the start.
 9. SIMs: records and file import first, then the adapter of one operator, reading before changing.
@@ -32,6 +32,7 @@
 - Is one main hub per sensor enough for the pages, or should all hubs be shown at once?
 - How does a sensor that reports only on change tell that it is alive?
 - Is a price per device enough, or is a price per customer or per site also needed at first?
+- Which remote steps are safe enough to run without a person?
 - Which accounting software comes first?
 - Which operator's interface comes first?
 - What is the smallest machine this should run on?
