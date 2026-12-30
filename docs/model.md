@@ -8,6 +8,7 @@ Draft 0.1, 31 December 2026. Nothing here is implemented yet. Figures are design
 Organisation (= one installation)
  |- User, Group -- Role binding (role + area)
  |- Device type -- Release, settings schema, health rules, description of measurements
+ |- Team (in-house or contractor) -- Price list, areas, duty hours
  |- Customer -- Agreement (price list, from, to) -- Billing period -- Line
  |- Campaign (firmware or settings) -- Batch -- Result per device
  `- Area (a tree: country / site / building / floor)
@@ -144,9 +145,9 @@ Two sides that are never mixed: what the operator **charges us** and what we **c
 
 | | Cost | Price |
 |---|---|---|
-| From | operator's invoice or interface | agreement with the customer |
-| Holds | monthly fee, use, overuse, activation, currency | monthly fee per device or SIM, included use, overuse, one-time fees |
-| Belongs to | SIM | customer, by the place or device the SIM was in at the time |
+| From | invoice or interface of the operator or contractor | agreement with the customer |
+| Holds | monthly fee, use, overuse, activation, visits, parts, currency | monthly fee per device or SIM, included use, overuse, one-time fees |
+| Belongs to | SIM, device or task | customer, by the place or device the SIM was in at the time |
 
 1. **Who had it, when.** A line follows the dated records of placement and SIM fitting. A device moved in the middle of a month
    is divided between two customers by days. A swapped SIM does not break the customer's line.
@@ -216,7 +217,35 @@ calibration due.
 - Planned work comes from the same list: battery forecast, calibration dates, certificates, networks to be closed.
 - Time and parts can become lines for billing, if the agreement says so.
 
-Figures to follow: share solved from a distance, visits per 100 devices a year, second visits for the same fault, time from
+### Is the visit worth it?
+
+A visit costs money, so it is a decision and not a consequence of an alarm. The task shows both sides:
+
+| Going costs | Not going costs |
+|---|---|
+| travel, hours, parts, a contractor's call-out fee | data or service missing, promise to the customer, penalty |
+| less, if joined to other work near by | more, if the fault spreads or the hub silences others |
+
+The choices are **go now**, **join to the next trip**, **wait** (until a date or a limit), **send a spare for the customer to
+swap** and **retire the device**. FleetCraft proposes one with its reasons; a person with the right to spend decides, and the
+decision is kept with the task. Below a set sum, or when the agreement promises a repair time, the decision can be made in
+advance as a rule. A device that has cost more in visits than a new one is a finding.
+
+### Own people or a contractor
+
+- The doer is a **team**: in-house or a contractor, with its areas, skills, hours on duty and price list (hour, kilometre,
+  call-out, fixed price per job). The same task goes to either.
+- A contractor sees only the tasks given to it, and of those only what the work needs: place, access, device, instructions.
+  No prices to the customer, no other customers, no measurements. Access ends with the task.
+- A contractor accepts or declines, gives a time and reports the work in the same phone view, or through an interface to its
+  own work order system.
+- Estimate, order and actual cost are kept apart. The contractor's invoice is compared with the work reported and the
+  device's own sign of being repaired.
+- The cost goes to the device, the place and the customer. Whether the customer pays depends on the agreement: included,
+  billed by the job, or billed when the customer caused it.
+
+Figures to follow: cost of visits per device type, area and team;
+share solved from a distance, visits per 100 devices a year, second visits for the same fault, time from
 alarm to repair. They show which device type or place is costly to keep.
 
 ## Rights
@@ -224,7 +253,8 @@ alarm to repair. They show which device type or place is costly to keep.
 A role is given for an area and holds for everything below it. Users and groups come from the organisation's own sign-in
 (OpenID Connect).
 
-One more right, **billing**, is given separately from the roles: prices and costs are seen only by those who have it.
+Two more rights are given separately from the roles: **billing**, to see prices and costs, and **spending**, to order visits and
+parts up to a given sum.
 
 | Role | See | Acknowledge | Install, swap | Settings | Campaigns | Users |
 |---|---|---|---|---|---|---|

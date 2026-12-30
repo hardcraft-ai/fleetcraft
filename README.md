@@ -30,7 +30,7 @@ who may do what. For anyone with more devices than fit in one head, from one fie
 - Every device has a data budget and an energy budget. A change of settings shows what it does to the battery and to the bill
   before it is sent.
 - Faults are solved from a distance first. A visit gets the place, the likely reason, the parts and the other work near by,
-  and is done when the device says so.
+  and is done when the device says so. Your own people or a contractor: a visit costs money, so a person decides.
 - Monthly fees are billed from what happened: which device was with which customer on which days. FleetCraft makes the lines
   and can explain each of them; your accounting software makes the invoice.
 
