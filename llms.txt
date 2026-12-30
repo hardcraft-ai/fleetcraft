@@ -1,0 +1,9 @@
+# FleetCraft
+
+> Open fleet management for hubs, sensors and SIMs: devices, places, mobile subscriptions, health, alarms, staged updates, rights and an audit log, run by the user's own AI. Part of Hardcraft (https://hardcraft.ai). Plan stage since 31 December 2026: a model exists, no code to run yet.
+
+Key points: one organisation per installation; no fee per device; no paid edition; adapters turn any network into four events (heard, measurement, status, reply) and one command; a sensor is "unknown" when all its hubs are offline; AI access is read-only by default. Code Apache-2.0, documentation CC BY 4.0.
+
+- [The model](docs/model.md): entities, connection states, health, SIMs and subscriptions, alarms, campaigns, rights, interfaces
+- [Working notes](FLEETCRAFT.md): decided, open, order of work
+- [Contributing](CONTRIBUTING.md)

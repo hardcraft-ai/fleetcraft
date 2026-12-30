@@ -1,0 +1,160 @@
+# The FleetCraft model
+
+Draft 0.1, 31 December 2026. Nothing here is implemented yet. Figures are design targets, not measurements.
+
+## Entities
+
+```
+Organisation (= one installation)
+ |- User, Group -- Role binding (role + area)
+ |- Device type -- Release, settings schema, health rules, description of measurements
+ |- Campaign (firmware or settings) -- Batch -- Result per device
+ `- Area (a tree: country / site / building / floor)
+     `- Place (a mounting point: name, coordinates or a spot on a floor plan)
+         `- Placement (from, to) -- Device (hub, sensor or both)
+                                     |- Reception: sensor x hub (RSSI, SNR, last heard)
+                                     `- SIM fitting (from, to) -- SIM -- Subscription (operator, plan)
+```
+
+- **Organisation.** Own broker, database and processes. Data of two organisations never shares a table.
+- **Area.** As deep as needed. Rights, rules and reports are inherited downwards.
+- **Place and device are separate.** Measurements belong to the place, repairs to the device.
+- **Hub is an ability**, not another kind of record. A device can be a hub and a sensor.
+- **Reception is many to many.** The *main hub* of a sensor is computed from it. On a wire the relation is fixed.
+- **SIM and device are separate**, like place and device: a SIM moves, a device is swapped, a subscription ends.
+- **Tags** are free key and value pairs, for searching and for choosing the targets of a campaign.
+
+Life of a device: `made -> in stock -> installed -> in use <-> in repair -> retired`. A retired device loses its keys at
+once; its history stays.
+
+## Connection
+
+| State | When |
+|---|---|
+| online | last message less than 2 x the device's own reporting interval ago |
+| late | 2 to 4 x |
+| offline | more than 4 x |
+| unknown | every hub that has heard the device is itself offline |
+
+The factors are defaults of the device type and can be changed. *Unknown* comes before the others: nothing can be said of a
+sensor when nobody is listening.
+
+## Health
+
+Connection and health are separate: a device can be online and in poor condition. One card for every type, and what is not
+known is shown as not known: battery and forecast, link, availability over 7 and 30 days, resets and the last reason, uptime,
+firmware (now and wanted), settings (now and wanted), error counters, expiry of the certificate.
+
+## SIMs and subscriptions
+
+A few SIMs fit in a spreadsheet. With hundreds, nobody knows which one is in which device, which are paid for in vain and
+which will stop at the end of the month.
+
+- **SIM:** card number (ICCID), for an eSIM also the chip's number (EID), form (card, soldered, eSIM), the device it is in.
+- **Subscription:** operator, plan, data allowance, price, end of contract, shared pool. State:
+  `ordered -> in stock -> active <-> suspended -> ended`.
+- **What was found, not what was typed.** The device reports its card and modem numbers, the operator reports the state and
+  the use. FleetCraft compares both with its own records and shows the differences.
+
+| Finding | Meaning |
+|---|---|
+| Active and paid, but in no device or silent for long | money for nothing |
+| The card reports from another modem than expected | swapped in a repair, or stolen |
+| Use far above others of the same type | fault in the firmware, a loop after an update, or misuse |
+| The device is silent, but the operator sees the connection | fault in the device or the server, not in the network |
+| The operator does not see it either | power, antenna, coverage or the subscription |
+| Allowance runs out before the month does | forecast, told in time |
+| The network the modem needs is to be closed | list of the devices to be changed, by date |
+
+Bulk actions (activate, suspend, change plan) follow the rules of campaigns: a locked list, batches, an approval, an audit
+entry. A suspended SIM silences a device that may be hard to reach, so the list shows what goes silent before the start.
+An update over the mobile network shows its data use and estimated price before it starts.
+
+Operators differ, so each has an adapter: `list`, `state`, `use`, `activate`, `suspend`. Where there is no interface, a file
+is imported. Card and subscriber numbers are shown in full only to those who need them; PIN and PUK codes and eSIM keys are
+not stored in the clear.
+
+## Alarms
+
+- States: `active -> acknowledged -> ended`. Acknowledging does not end an alarm; the cause going away does.
+- Severity: info, attention, severe. Who is told, how and when follows from the area and the severity.
+- **Cause first:** a fault of a hub, a site or an uplink silences what is behind it.
+- A maintenance window silences an area or a device until a given time, never for good.
+- Every rule has a delay and hysteresis.
+
+## Campaigns: firmware and settings
+
+1. Targets come from a search: type, area, tag, present version. The list is locked at the start.
+2. Batches, for example 1, 10, 50 and 100 %. The first is a named test group.
+3. A device has succeeded when it is back online with the new version and has stayed healthy for the waiting time.
+4. A limit of failures stops the campaign. Going on is a person's decision.
+5. Going back is a new campaign. A device goes back by itself if the new version cannot connect.
+6. In a production area a second person approves the start. On by default.
+
+Only signed releases; the device checks the signature. A release holds the version, a hash, the hardware it fits, the
+changes and a list of components (SBOM). For battery devices also a lowest charge and a time window.
+
+## Rights
+
+A role is given for an area and holds for everything below it. Users and groups come from the organisation's own sign-in
+(OpenID Connect).
+
+| Role | See | Acknowledge | Install, swap | Settings | Campaigns | Users |
+|---|---|---|---|---|---|---|
+| Viewer | x | | | | | |
+| Operator | x | x | | | | |
+| Installer | x | x | x | | | |
+| Maintainer | x | x | x | x | x | |
+| Administrator | x | x | x | x | x | x |
+
+- **Tokens** for scripts and AI: never more than their maker's rights, with an area and an end date, revocable.
+- **An AI token is a viewer by default.** With more rights it can draft a campaign; a person starts it.
+- **Audit log:** who, what, when, before and after. Append only, also for administrators.
+
+## Identity of a device
+
+A serial number says who a device is but does not prove it. A hub proves itself with its own key and certificate (mutual
+TLS), the key in a secure element where there is one. A sensor uses the key of its radio network. Keys are made per device
+at provisioning; there are no shared passwords. Certificates come from the organisation's own authority, so renewing them
+often costs nothing extra.
+
+## Interfaces
+
+| Interface | For |
+|---|---|
+| REST with OpenAPI | everything the pages can do |
+| MCP server and skills | the user's AI: install, ask, find faults, prepare changes |
+| Server-sent events | live view |
+| MQTT, read only | measurements and states to other systems |
+| Webhooks, signed | alarms, life of devices, campaigns |
+| Export, CSV and Parquet | all data, any time |
+
+### Adapters
+
+An adapter turns the messages of one network into four events. The core knows nothing else.
+
+```
+heard        { device, hub, t, rssi?, snr? }
+measurement  { device, t, quantity, value, unit }
+status       { device, t, fw?, settings_version?, battery_mv?, uptime_s?, reset?, errors? }
+reply        { device, t, command, ok, reason? }
+```
+
+Downwards there is one message: `command { device, id, kind, content, expires }`. For a sleeping device it waits for the
+next wake-up. When an uplink breaks, the hub keeps the events and sends them later with their original times.
+
+## Views
+
+Overview, devices (search, saved views, bulk actions), SIMs (state, use, cost, findings), hub (what it hears, what would go silent without it), device, map and
+floor plan, live traffic, installing with a phone (scan, choose the place, see the reception at once), campaigns, alarms,
+audit log. State is shown with text or shape as well as colour.
+
+## Design targets
+
+| | Target |
+|---|---|
+| Size | 10 000 devices, 500 hubs, 5 000 SIMs, 200 sites in one installation |
+| Load | 100 messages/s steady, 1 000/s after a break |
+| Search | under 1 s with 10 000 devices |
+| A change visible | under 5 s from the message |
+| Buffer of a hub | at least 7 days |

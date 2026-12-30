@@ -1,0 +1,47 @@
+# FleetCraft
+
+FleetCraft is part of [Hardcraft](https://hardcraft.ai): open tools for embedded developers, designed with AI.
+
+Fleet management for hubs, sensors and their SIMs: what devices there are, where they are, how they are doing, what version they run and
+who may do what. For anyone with more devices than fit in one head, from one field of sensors to many sites.
+
+> **Status:** started 31 December 2026, plan stage. The [model](docs/model.md) is a draft. **There is no code to run yet.**
+
+## The idea
+
+- **Your AI runs it.** It is meant to be installed, updated and asked by your own AI assistant: "which sensors need a
+  battery before winter?", "why is the north field silent?". The pages are for looking, the interface is for both.
+- **Everything is in the open version.** Roles, audit log, staged updates and single sign-on are part of the basic design.
+  There is no paid edition.
+- **Yours to run.** One organisation, one installation, one database. No fee per device, message or key.
+- **Any network.** The core knows four events and one command. An adapter turns LoRaWAN, MQTT-SN, CAN or your own radio into them.
+- **A way out.** All data can be exported, and a device can be pointed to another server from a distance.
+
+## What it takes seriously
+
+- A silent hub is **one** alarm, not one for each sensor behind it. The sensors are then *unknown*, not *offline*.
+- A sensor can be heard by many hubs. The tree of hubs and sensors is computed from what was heard, never typed in.
+- A sensor that reports once an hour is not late after ten minutes.
+- Measurements belong to the place, repairs to the device. Swap a broken sensor and the curve goes on.
+- A SIM is not a device. Which card is where, what it uses and what is paid for in vain comes from comparing the device,
+  the operator and the records.
+- An update has succeeded when the device is back, on the new version, and healthy. Not when the download ended.
+- AI prepares, a person starts: an AI's access is read-only until the owner decides otherwise.
+
+## Read more
+
+- [The model](docs/model.md): devices, places, SIMs, health, alarms, updates, rights, interfaces.
+- [Working notes](FLEETCRAFT.md): what is decided, what is open, what comes first.
+- [llms.txt](llms.txt): the same in short, for AI assistants.
+
+## Take part
+
+Do you look after a fleet of devices, and is something here wrong or missing? Open an
+[issue](https://github.com/hardcraft-ai/fleetcraft/issues). Nothing is sold here.
+
+**Not a safety system:** do not rely on it for alarms that protect people.
+
+## Licences
+
+Code: Apache-2.0 ([LICENSE](LICENSE)). Documentation: CC BY 4.0 ([docs/LICENSE](docs/LICENSE)).
+Original work only: [CONTRIBUTING.md](CONTRIBUTING.md).
