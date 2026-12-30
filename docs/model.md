@@ -217,6 +217,23 @@ calibration due.
 - Planned work comes from the same list: battery forecast, calibration dates, certificates, networks to be closed.
 - Time and parts can become lines for billing, if the agreement says so.
 
+### A visit without a fault
+
+Often the device works and that is why somebody must go: a trap has caught a rat, a bin is full, a tank is empty. The task
+has a **reason**, *device* or *service*, and a service task never lowers the health of the device or its availability.
+
+Example, pest control. The trap reports a catch. A rule of the device type makes a service task: remove the carcass, clean,
+set the trap again.
+
+- **Urgency grows with time**, and faster in warmth. Food premises come before a cellar. The rule is data: type of place,
+  temperature if it is measured, longest time agreed with the customer.
+- **Joining trips:** one catch in a store room may wait for tomorrow's round, a third in the same building may not.
+- **A trap that has caught does not catch.** Until it is set again the place is unprotected, which is a cost of waiting.
+- **Done** when the trap reports that it is set, not when the visit is marked as made.
+- The record (place, time, catch, photo, who) is also the customer's report, and the visit a line for billing.
+- A trap that has been silent is not the same as a trap with no catch: a sign of life proves that nothing was caught.
+- Catches by place and week show where the animals come in, which is worth more to the customer than emptying traps.
+
 ### Is the visit worth it?
 
 A visit costs money, so it is a decision and not a consequence of an alarm. The task shows both sides:
