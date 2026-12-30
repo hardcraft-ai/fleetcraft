@@ -48,6 +48,57 @@ Connection and health are separate: a device can be online and in poor condition
 known is shown as not known: battery and forecast, link, availability over 7 and 30 days, resets and the last reason, uptime,
 firmware (now and wanted), settings (now and wanted), error counters, expiry of the certificate.
 
+## Budgets: data and energy
+
+Every device has two budgets, bytes per month and charge per day. Both are spent mostly by the same thing: sending. So both
+are planned, followed and tuned together, with the same four figures: **planned** (from the device type), **measured** (from
+the device and the operator), **forecast** and **limit**.
+
+### Data
+
+- Use is split by purpose: measurements, status, keeping the connection open, opening it (encryption), resending, updates,
+  logs. A total says that something is wrong, the split says what.
+- Three counts are compared: what the server received, what the device says it sent, what the operator bills. The operator
+  also counts headers and resending, and may round each session up.
+- Ways to use less, with the saving computed from the device's own traffic before anything is changed:
+
+| Way | Price of it |
+|---|---|
+| Send several readings at once | they arrive later |
+| Send on change, with a sign of life now and then | a steady curve has gaps that must be explained |
+| Pack from a schema instead of JSON | both ends need the schema |
+| Keep the connection, or resume the encryption, instead of opening anew | server keeps state |
+| Longer interval between signs of life | a break is noticed later |
+| Updates as differences, only when needed | more versions to build and test |
+| Logs only when asked | the first fault may go unseen |
+
+### Energy
+
+- The device type holds measured figures: charge asleep, charge per reading, per message and per wake-up, each with the
+  instrument and the conditions. A figure that is not measured is marked as an estimate.
+- The device counts events and seconds in each state. Charge spent = counts x measured figures. A device with a current
+  meter reports the real value, and the two are compared.
+- Battery: capacity that can be used at the lowest temperature of the place, less self-discharge. Solar or other supply:
+  what comes in per day, and how many dark days the store must last.
+- Example with invented figures: 2 600 mAh, of which 80 % can be used; 5 uA asleep; 20 mAs per message. A message every
+  10 minutes takes 0.92 mAh a day, about 6 years. Every 5 minutes: 1.72 mAh a day, about 3 years. Self-discharge not included.
+
+| Finding | Usual reason |
+|---|---|
+| Uses more than others of its type in the same conditions | poor link and resending, a part that does not sleep, moisture |
+| Uses more since a date | new version or new settings on that date |
+| Spends more than it gains | shade, dirt, winter |
+| Battery ends before the next planned visit | on the list for this visit |
+
+### Together
+
+- A change of settings shows its effect on both budgets, and on the monthly cost, before it is sent.
+- A campaign compares the first batch with its own past: a version that works but doubles the energy use has failed.
+- The hub matters: a sensor that must send at full power because its hub is far away spends its battery on it. The hub page
+  shows which sensors would gain from a new hub or a better place.
+- A device may save by itself when a budget runs low: longer interval, no logs, alarms as before. It reports that it does.
+- One list for the field: batteries to change on the same trip, by area and date.
+
 ## SIMs and subscriptions
 
 A few SIMs fit in a spreadsheet. With hundreds, nobody knows which one is in which device, which are paid for in vain and
@@ -176,7 +227,7 @@ An adapter turns the messages of one network into four events. The core knows no
 ```
 heard        { device, hub, t, rssi?, snr? }
 measurement  { device, t, quantity, value, unit }
-status       { device, t, fw?, settings_version?, battery_mv?, uptime_s?, reset?, errors? }
+status       { device, t, fw?, settings_version?, battery_mv?, charge_used?, bytes_sent?, counters?, uptime_s?, reset?, errors? }
 reply        { device, t, command, ok, reason? }
 ```
 
@@ -185,7 +236,7 @@ next wake-up. When an uplink breaks, the hub keeps the events and sends them lat
 
 ## Views
 
-Overview, devices (search, saved views, bulk actions), SIMs (state, use, cost, findings), customers and billing periods (cost, price, margin, checks), hub (what it hears, what would go silent without it), device, map and
+Overview, devices (search, saved views, bulk actions), budgets (data, energy), SIMs (state, use, cost, findings), customers and billing periods (cost, price, margin, checks), hub (what it hears, what would go silent without it), device, map and
 floor plan, live traffic, installing with a phone (scan, choose the place, see the reception at once), campaigns, alarms,
 audit log. State is shown with text or shape as well as colour.
 

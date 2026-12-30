@@ -27,19 +27,22 @@ who may do what. For anyone with more devices than fit in one head, from one fie
   the operator and the records.
 - An update has succeeded when the device is back, on the new version, and healthy. Not when the download ended.
 - AI prepares, a person starts: an AI's access is read-only until the owner decides otherwise.
+- Every device has a data budget and an energy budget. A change of settings shows what it does to the battery and to the bill
+  before it is sent.
 - Monthly fees are billed from what happened: which device was with which customer on which days. FleetCraft makes the lines
   and can explain each of them; your accounting software makes the invoice.
 
 ## Read more
 
-- [The model](docs/model.md): devices, places, SIMs, billing, health, alarms, updates, rights, interfaces.
+- [The model](docs/model.md): devices, places, data and energy budgets, SIMs, billing, health, alarms, updates, rights, interfaces.
 - [Working notes](FLEETCRAFT.md): what is decided, what is open, what comes first.
 - [llms.txt](llms.txt): the same in short, for AI assistants.
 
 ## Take part
 
 Do you look after a fleet of devices, and is something here wrong or missing? Open an
-[issue](https://github.com/hardcraft-ai/fleetcraft/issues). Nothing is sold here; billing is for those who run a fleet for their own customers.
+[issue](https://github.com/hardcraft-ai/fleetcraft/issues). Nothing is sold here; billing is for
+those who run a fleet for their own customers.
 
 **Not a safety system:** do not rely on it for alarms that protect people.
 

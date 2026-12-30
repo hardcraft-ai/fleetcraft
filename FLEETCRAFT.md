@@ -23,8 +23,9 @@
 5. Alarms: cause first, acknowledging, routing.
 6. Installing with a phone, map and floor plan.
 7. Campaigns, first on a test bench.
-8. SIMs: records and file import first, then the adapter of one operator, reading before changing.
-9. Costs and billing: cost per SIM first, then agreements, closed periods and lines to a file.
+8. Budgets: energy from counters and measured figures, data split by purpose. The simulator gets both from the start.
+9. SIMs: records and file import first, then the adapter of one operator, reading before changing.
+10. Costs and billing: cost per SIM first, then agreements, closed periods and lines to a file.
 
 ## Open questions
 
