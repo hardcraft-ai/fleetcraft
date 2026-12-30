@@ -24,10 +24,13 @@
 6. Installing with a phone, map and floor plan.
 7. Campaigns, first on a test bench.
 8. SIMs: records and file import first, then the adapter of one operator, reading before changing.
+9. Costs and billing: cost per SIM first, then agreements, closed periods and lines to a file.
 
 ## Open questions
 
 - Is one main hub per sensor enough for the pages, or should all hubs be shown at once?
 - How does a sensor that reports only on change tell that it is alive?
+- Is a price per device enough, or is a price per customer or per site also needed at first?
+- Which accounting software comes first?
 - Which operator's interface comes first?
 - What is the smallest machine this should run on?

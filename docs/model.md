@@ -8,6 +8,7 @@ Draft 0.1, 31 December 2026. Nothing here is implemented yet. Figures are design
 Organisation (= one installation)
  |- User, Group -- Role binding (role + area)
  |- Device type -- Release, settings schema, health rules, description of measurements
+ |- Customer -- Agreement (price list, from, to) -- Billing period -- Line
  |- Campaign (firmware or settings) -- Batch -- Result per device
  `- Area (a tree: country / site / building / floor)
      `- Place (a mounting point: name, coordinates or a spot on a floor plan)
@@ -21,6 +22,8 @@ Organisation (= one installation)
 - **Place and device are separate.** Measurements belong to the place, repairs to the device.
 - **Hub is an ability**, not another kind of record. A device can be a hub and a sensor.
 - **Reception is many to many.** The *main hub* of a sensor is computed from it. On a wire the relation is fixed.
+- **Customer** is who pays for a device or a place, not who runs the installation. A customer can be given a login that
+  sees only its own areas and invoices.
 - **SIM and device are separate**, like place and device: a SIM moves, a device is swapped, a subscription ends.
 - **Tags** are free key and value pairs, for searching and for choosing the targets of a campaign.
 
@@ -74,6 +77,41 @@ Operators differ, so each has an adapter: `list`, `state`, `use`, `activate`, `s
 is imported. Card and subscriber numbers are shown in full only to those who need them; PIN and PUK codes and eSIM keys are
 not stored in the clear.
 
+### SIMs used in many countries
+
+- A subscription has a home operator and the networks it may visit. The device reports the network and the country it is in.
+- Price and allowance can depend on the country, so use is kept per SIM, day, country and network.
+- Some countries and operators limit permanent roaming. The rule is data (country, operator, longest stay), and a device
+  that nears the limit is a finding. The rules must be checked with the operator; FleetCraft does not know the law.
+- An eSIM can change operator without a visit. The change is a campaign: a test group first, and the old profile stays until
+  the device has been seen through the new one.
+- Findings: in a country it should not be in, in a costlier zone than planned, jumping between networks.
+
+## Costs and billing the customer
+
+Two sides that are never mixed: what the operator **charges us** and what we **charge the customer**.
+
+| | Cost | Price |
+|---|---|---|
+| From | operator's invoice or interface | agreement with the customer |
+| Holds | monthly fee, use, overuse, activation, currency | monthly fee per device or SIM, included use, overuse, one-time fees |
+| Belongs to | SIM | customer, by the place or device the SIM was in at the time |
+
+1. **Who had it, when.** A line follows the dated records of placement and SIM fitting. A device moved in the middle of a month
+   is divided between two customers by days. A swapped SIM does not break the customer's line.
+2. **When billing starts and ends** is a term of the agreement: at activation, installation or first message. Stock,
+   test devices and devices in repair have a rule of their own.
+3. **A period is closed, then never changed.** A closed period can be computed again from the same data with the same
+   result. Corrections, such as use that a visited network reports late, go to the next period as a line of their own.
+4. **Every line can be explained:** which device, which days, which use, which price list. The customer can see it too.
+5. **Check before sending:** devices without a customer, SIMs that cost but are not billed, lines sold below cost, a line that
+   differs much from the month before, difference to the operator's invoice. A person approves.
+6. Money is stored as decimal numbers with a currency, the exchange rate and its date with the line. Rounding once, on the line.
+
+**FleetCraft makes the lines, not the invoice.** Invoice numbers, VAT, sending, payments, reminders and bookkeeping belong
+to accounting software; the lines go there through an adapter or a file, and the state (sent, paid) comes back. Unpaid
+invoices never suspend a device by themselves: a person decides, and sees what goes silent.
+
 ## Alarms
 
 - States: `active -> acknowledged -> ended`. Acknowledging does not end an alarm; the cause going away does.
@@ -98,6 +136,8 @@ changes and a list of components (SBOM). For battery devices also a lowest charg
 
 A role is given for an area and holds for everything below it. Users and groups come from the organisation's own sign-in
 (OpenID Connect).
+
+One more right, **billing**, is given separately from the roles: prices and costs are seen only by those who have it.
 
 | Role | See | Acknowledge | Install, swap | Settings | Campaigns | Users |
 |---|---|---|---|---|---|---|
@@ -145,7 +185,7 @@ next wake-up. When an uplink breaks, the hub keeps the events and sends them lat
 
 ## Views
 
-Overview, devices (search, saved views, bulk actions), SIMs (state, use, cost, findings), hub (what it hears, what would go silent without it), device, map and
+Overview, devices (search, saved views, bulk actions), SIMs (state, use, cost, findings), customers and billing periods (cost, price, margin, checks), hub (what it hears, what would go silent without it), device, map and
 floor plan, live traffic, installing with a phone (scan, choose the place, see the reception at once), campaigns, alarms,
 audit log. State is shown with text or shape as well as colour.
 
