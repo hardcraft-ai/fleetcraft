@@ -21,7 +21,7 @@
 3. Core: areas, places, devices, reception, rights, audit log, REST and MCP.
 4. Hub and device pages.
 5. Alarms: cause first, acknowledging, routing.
-6. Installing and visits with a phone, tasks, map and floor plan.
+6. Provisioning, then installing and visits with a phone: location, floor plan, photos, tasks.
 7. Campaigns, first on a test bench.
 8. Budgets: energy from counters and measured figures, data split by purpose. The simulator gets both from the start.
 9. SIMs: records and file import first, then the adapter of one operator, reading before changing.

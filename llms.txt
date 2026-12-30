@@ -4,6 +4,6 @@
 
 Key points: one organisation per installation; no fee per device; no paid edition; adapters turn any network into four events (heard, measurement, status, reply) and one command; a sensor is "unknown" when all its hubs are offline; AI access is read-only by default. Code Apache-2.0, documentation CC BY 4.0.
 
-- [The model](docs/model.md): entities, connection states, health, data and energy budgets, SIMs and subscriptions, costs and customer billing, maintenance and visits, alarms, campaigns, rights, interfaces
+- [The model](docs/model.md): entities, provisioning, installation and documentation of places, connection states, health, data and energy budgets, SIMs and subscriptions, costs and customer billing, maintenance and visits, alarms, campaigns, rights, interfaces
 - [Working notes](FLEETCRAFT.md): decided, open, order of work
 - [Contributing](CONTRIBUTING.md)

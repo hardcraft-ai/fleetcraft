@@ -31,6 +31,58 @@ Organisation (= one installation)
 Life of a device: `made -> in stock -> installed -> in use <-> in repair -> retired`. A retired device loses its keys at
 once; its history stays.
 
+## From the factory to the wall
+
+### Provisioning
+
+Done once, before the device leaves for the field, on a bench or in production:
+
+1. Read the identity from the device (chip number, radio address, SIM and modem numbers) and scan its label. The two are
+   joined, and neither can be used twice.
+2. Write the release and the settings of its type. Make its own keys; a private key never leaves the device if the device can
+   make it itself.
+3. Test: sensors, radio, current asleep, SIM. Results are kept as the device's birth record.
+4. Ready only when the device has been heard through the real path with its own keys. Then it goes to stock.
+
+An installer never types a key or a serial number. A device that is not provisioned cannot be installed.
+
+### Installation
+
+A plan can be made first: places on a map or floor plan, with the device type for each. The installer then fills it, or
+makes a new place on the spot.
+
+`scan the label -> choose or make the place -> mount -> reception and first reading -> photos -> done`
+
+- **Reception before the screws:** the phone shows which hubs hear the device and how well, while it can still be moved.
+- **First reading is looked at**, and compared with a reference meter where the type asks for it.
+- **Done** needs the device heard, the location and the photos the type asks for. What is missing stays as an open task.
+- Works without a network: the phone keeps the work and sends it later. Until the server has heard the device, the
+  installation is *waiting*, not *done*.
+- Every step is an event with time and person: provisioned, sent, installed, moved, swapped, removed. Nothing is overwritten,
+  so the state of a site on any past day can be shown.
+
+### Documentation of the place
+
+| Item | Holds |
+|---|---|
+| **GPS** | coordinates, accuracy in metres, height if known, source (phone, device, typed on a map) |
+| **Floor plan** | plan, its version, the point on it, floor, room, height from the floor |
+| **In words** | "behind the pump, left of the door": often the fastest to follow |
+| **Photos** | one from afar to find the place, one near to show the mounting and the label; before and after in a repair |
+| **Access** | key, code holder, contact, hours, dangers; seen only by those who need it |
+
+- **Indoors GPS is not enough**, so the floor plan point is the location there. A plan tied to the map by at least two known
+  points, better three, gives coordinates to every point on it.
+- **When a plan changes**, a new version is added. Points move with the reference points and are marked *to be checked*;
+  the old version stays for the history.
+- The location belongs to the place, so a swapped device inherits it. The photos of the mounting belong to the placement.
+- A device with its own positioning is compared with its place: too far away means moved or stolen.
+- Photos are made smaller, turned right and freed of hidden data except time and location, which are kept as fields.
+  People and customers' secrets do not belong in them; a photo can be removed, and the removal is recorded.
+- **AI helps, the person confirms:** reads the label from the photo, says if the photo is blurred or the label hidden, compares
+  with the earlier photo of the same place and suggests what has changed.
+- **Handover:** a report of the site with the plan, a list of devices, photos and first readings, made by one press.
+
 ## Connection
 
 | State | When |
@@ -320,7 +372,7 @@ next wake-up. When an uplink breaks, the hub keeps the events and sends them lat
 ## Views
 
 Overview, devices (search, saved views, bulk actions), budgets (data, energy), SIMs (state, use, cost, findings), tasks and visits (list, map, calendar), customers and billing periods (cost, price, margin, checks), hub (what it hears, what would go silent without it), device, map and
-floor plan, live traffic, installing with a phone (scan, choose the place, see the reception at once), campaigns, alarms,
+floor plan, live traffic, installing with a phone (scan, place, reception, photos), report of a site, campaigns, alarms,
 audit log. State is shown with text or shape as well as colour.
 
 ## Design targets

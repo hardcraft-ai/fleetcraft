@@ -29,6 +29,8 @@ who may do what. For anyone with more devices than fit in one head, from one fie
 - AI prepares, a person starts: an AI's access is read-only until the owner decides otherwise.
 - Every device has a data budget and an energy budget. A change of settings shows what it does to the battery and to the bill
   before it is sent.
+- A device is documented where it is: a point on the map or the floor plan, photos of it in place, the first reading and the
+  reception at installation. The next person finds it.
 - Faults are solved from a distance first. A visit gets the place, the likely reason, the parts and the other work near by,
   and is done when the device says so. Your own people or a contractor: a visit costs money, so a person decides.
 - Monthly fees are billed from what happened: which device was with which customer on which days. FleetCraft makes the lines
@@ -36,7 +38,7 @@ who may do what. For anyone with more devices than fit in one head, from one fie
 
 ## Read more
 
-- [The model](docs/model.md): devices, places, data and energy budgets, SIMs, billing, health, alarms, updates, maintenance, rights, interfaces.
+- [The model](docs/model.md): devices, places, provisioning and installation, data and energy budgets, SIMs, billing, health, alarms, updates, maintenance, rights, interfaces.
 - [Working notes](FLEETCRAFT.md): what is decided, what is open, what comes first.
 - [llms.txt](llms.txt): the same in short, for AI assistants.
 
