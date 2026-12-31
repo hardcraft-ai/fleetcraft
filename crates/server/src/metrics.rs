@@ -310,7 +310,7 @@ pub async fn fleet(app: &App, c: &Caller, p: Period) -> Result<Value> {
 
     let known: Vec<&Sensor> = f.sensors.values().filter(|x| x.heard + x.lost >= ENOUGH).collect();
     let d = sorted(known.iter().filter_map(|x| x.delivery()));
-    let share = |n: usize| round((!d.is_empty()).then(|| n as f64 / d.len() as f64));
+    let share = |n: usize| round((!d.is_empty()).then_some(n as f64 / d.len() as f64));
     let sum = |g: fn(&Sensor) -> i64| f.sensors.values().map(g).sum::<i64>();
     let (heard, lost, blind) = (sum(|x| x.heard), sum(|x| x.lost), sum(|x| x.blind));
     let up = |g: fn(&Hub) -> i64| f.hubs.values().map(g).sum::<i64>();
@@ -325,7 +325,7 @@ pub async fn fleet(app: &App, c: &Caller, p: Period) -> Result<Value> {
     most.sort_by_key(|m| std::cmp::Reverse(m.1));
     let short = now.iter().filter(|a| a.4.is_some_and(|e| e - a.2 < Duration::minutes(SHORT_MIN))).count();
     let devices = f.sensors.keys().chain(f.hubs.keys()).collect::<BTreeSet<_>>().len();
-    let per_100 = |n: usize| round((devices > 0).then(|| n as f64 * 100.0 / devices as f64 * 30.0 / s.days as f64));
+    let per_100 = |n: usize| round((devices > 0).then_some(n as f64 * 100.0 / devices as f64 * 30.0 / s.days as f64));
 
     Ok(json!({
         "from": s.from, "days": s.days, "counted_until": f.at,
