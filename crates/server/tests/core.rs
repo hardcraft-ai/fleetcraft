@@ -242,7 +242,7 @@ async fn ai_can_ask_over_mcp_and_only_ask() {
     for t in &tools {
         let name = t["name"].as_str().unwrap();
         let args = match name {
-            "device" => json!({ "id": "s" }),
+            "device" | "device_metrics" => json!({ "id": "s" }),
             "measurements" => json!({ "place": 1 }),
             _ => json!({}),
         };
@@ -304,6 +304,25 @@ async fn broken_day_of_a_fleet_gives_the_right_alarms() {
     assert_eq!(seen["hubs"], json!({ "online": 2 }));
     assert_eq!(seen["sensors"], json!({ "offline": 1, "online": 7 }));
 
+    // Every transmission counts once, although the server crashed after a snapshot and read the rest again.
+    b.app.snapshot().await.unwrap();
+    let count = |sql: &'static str| sqlx::query_scalar::<_, i64>(sql).fetch_one(&b.app.db);
+    let heard = count("select sum(heard)::bigint from sensor_day").await.unwrap();
+    assert_eq!(heard, count("select count(*) from event where kind = 'status' and device_id like 'sensor%'").await.unwrap());
+    b.app.snapshot().await.unwrap();
+    assert_eq!(heard, count("select sum(heard)::bigint from sensor_day").await.unwrap());
+    let m = b.get("/metrics?days=1").await;
+    // Dead for two hours of five, at a transmission every ten minutes. The others lost nothing.
+    assert_eq!(m["sensors"]["counted"], 0, "too few transmissions to judge a link: {m}");
+    let dead = b.get(&format!("/devices/{}/metrics?days=1", sim.sensor_id(3))).await;
+    assert!((11..=13).contains(&dead["sensor"]["lost"].as_i64().unwrap()), "{dead}");
+    assert_eq!(dead["alarms"], json!([{ "kind": "sensor_offline", "times": 1 }]));
+    let well = b.get(&format!("/devices/{}/metrics?days=1", sim.sensor_id(0))).await;
+    assert_eq!(well["sensor"]["lost"], 0, "{well}");
+    let hub = b.get(&format!("/devices/{}/metrics?days=1", sim.hub_id(0))).await;
+    assert_eq!(hub["hub"]["breaks"], 1, "{hub}");
+    assert_eq!(m["alarms"]["by_kind"], json!({ "sensor_offline": 1, "site_offline": 1 }));
+
     let id = all[1]["id"].as_i64().unwrap();
     b.post(&format!("/alarms/{id}/acknowledge"), Value::Null).await;
     assert_eq!(b.get("/overview").await["alarms"], json!({ "active": 1, "not_acknowledged": 0 }));
@@ -317,4 +336,83 @@ fn shifted(mut e: fleetcraft_model::Event) -> fleetcraft_model::Event {
         Heard { t, .. } | Measurement { t, .. } | Status { t, .. } | Reply { t, .. } => *t += START as u64,
     }
     e
+}
+
+/// Two weeks of counts written straight into the tables, with one of each fault among healthy ones.
+#[tokio::test]
+async fn findings_name_the_device_and_the_reason() {
+    let Some(b) = Bench::new("findings").await else { return };
+    b.types().await;
+    let north = b.post("/areas", json!({ "parent": b.root, "name": "North", "site": true })).await["id"].as_i64().unwrap();
+    let south = b.post("/areas", json!({ "parent": b.root, "name": "South", "site": true })).await["id"].as_i64().unwrap();
+    for h in ["deaf", "good", "shaky"] {
+        b.installed(h, "hub", north).await;
+    }
+    for s in ["fine-1", "fine-2", "fine-3", "poor", "worse"] {
+        b.installed(s, "sensor", north).await;
+    }
+    b.installed("other", "sensor", south).await;
+    let today = b.app.now().date_naive();
+    for back in 0..28i32 {
+        let day = today - Duration::days(back.into());
+        let lately = back < 3;
+        for s in ["fine-1", "fine-2", "fine-3", "poor", "worse", "other"] {
+            let lost = match s {
+                "poor" => 40,
+                "worse" if lately => 30,
+                _ => 1i64,
+            };
+            sqlx::query("insert into sensor_day values ($1, $2, $3, $4, 0, 1, 1)")
+                .bind(s).bind(day).bind(144 - lost).bind(lost).execute(&b.app.db).await.unwrap();
+            for (hub, share) in [("good", 1.0), ("deaf", if lately { 0.2 } else { 0.9 })] {
+                sqlx::query("insert into link_day values ($1, $2, $3, $4, 0, 0)")
+                    .bind(s).bind(hub).bind(day).bind(((144 - lost) as f64 * share) as i64).execute(&b.app.db).await.unwrap();
+            }
+        }
+        for (hub, down) in [("good", 0i64), ("deaf", 0), ("shaky", 3_600_000)] {
+            sqlx::query("insert into hub_day values ($1, $2, $3, $4, $5)")
+                .bind(hub).bind(day).bind(86_400_000 - down).bind(down).bind(i64::from(down > 0)).execute(&b.app.db).await.unwrap();
+        }
+    }
+    let f = b.get("/findings").await;
+    let seen: Vec<_> = f["findings"].as_array().unwrap().iter().map(|x| (x["finding"].as_str().unwrap(), x["device"].as_str().unwrap())).collect();
+    assert_eq!(seen, [("hub_hears_worse", "deaf"), ("unsteady_hub", "shaky"), ("getting_worse", "worse"), ("poor_link", "poor")], "{f}");
+
+    let m = b.get("/metrics?days=14").await;
+    assert_eq!(m["sensors"]["counted"], 6);
+    assert_eq!(m["sensors"]["share_below_90_percent"], 0.1667);
+    assert!(m["sensors"]["delivery_before"].as_f64() > m["sensors"]["delivery"].as_f64(), "{m}");
+
+    // Another area sees its own sensor, but not the names of hubs elsewhere.
+    let viewer = b.token("viewer", south).await;
+    let mine = b.ask(&viewer, "GET", "/api/v1/devices/other/metrics", Value::Null).await.1;
+    assert_eq!((mine["sensor"]["by_day"].as_array().unwrap().len(), &mine["sensor"]["hubs"]), (28, &json!([])));
+    assert_eq!(b.ask(&viewer, "GET", "/api/v1/devices/poor/metrics", Value::Null).await.0, 404);
+    assert_eq!(b.ask(&viewer, "GET", "/api/v1/findings", Value::Null).await.1["count"], 0);
+    assert_eq!(b.ask(&viewer, "GET", "/api/v1/metrics?area=1", Value::Null).await.1["sensors"]["counted"], 1);
+
+    let page = Request::builder().uri("/metrics").header("authorization", format!("Bearer {viewer}")).body(Body::empty()).unwrap();
+    let page = axum::body::to_bytes(b.web.clone().oneshot(page).await.unwrap().into_body(), usize::MAX).await.unwrap();
+    let page = String::from_utf8(page.to_vec()).unwrap();
+    assert!(page.contains("fleetcraft_devices{role=\"sensor\",state=\"waiting\"} 1\n") && page.contains("fleetcraft_delivery_ratio_7d 0.99"), "{page}");
+    assert_eq!(b.ask("", "GET", "/metrics", Value::Null).await.0, 401);
+    b.end().await;
+}
+
+#[tokio::test]
+async fn tables_of_the_first_version_are_brought_up_to_date() {
+    let Ok(url) = std::env::var("FLEETCRAFT_TEST_DB") else { return };
+    let schema = format!("t_upgrade_{}", std::process::id());
+    let db = connect(&url, &schema).await.unwrap();
+    sqlx::raw_sql(include_str!("../src/schema.sql")).execute(&db).await.unwrap();
+    sqlx::raw_sql("insert into area (parent_id, name) select id, 'kept' from area").execute(&db).await.unwrap();
+    let clock = Arc::new(AtomicI64::new(START));
+    for _ in 0..2 {
+        let app = App::open(db.clone(), tick(&clock)).await.unwrap();
+        app.snapshot().await.unwrap();
+    }
+    let kept: i64 = sqlx::query_scalar("select count(*) from area where name = 'kept'").fetch_one(&db).await.unwrap();
+    let version: i32 = sqlx::query_scalar("select max(version) from schema_version").fetch_one(&db).await.unwrap();
+    assert_eq!((kept, version), (1, 2));
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("drop schema {schema} cascade"))).execute(&db).await.unwrap();
 }

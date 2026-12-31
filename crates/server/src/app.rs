@@ -7,6 +7,9 @@ use sqlx::{postgres::PgPool, types::Json, PgConnection};
 use std::{collections::BTreeMap, sync::Arc};
 use tokio::sync::Mutex;
 
+/// What has been changed in the tables since version 1, in order.
+const CHANGES: [&str; 1] = [include_str!("schema2.sql")];
+
 /// The clock can be replaced, so that a day of a simulated fleet passes in a moment.
 pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
 
@@ -49,6 +52,12 @@ impl App {
         let made: bool = sqlx::query_scalar("select to_regclass('area') is not null").fetch_one(&mut *tx).await?;
         if !made {
             sqlx::raw_sql(include_str!("schema.sql")).execute(&mut *tx).await?;
+        }
+        sqlx::raw_sql("create table if not exists schema_version (version integer primary key)").execute(&mut *tx).await?;
+        let version: Option<i32> = sqlx::query_scalar("select max(version) from schema_version").fetch_one(&mut *tx).await?;
+        for (n, change) in (2..).zip(CHANGES).skip_while(|(n, _)| *n <= version.unwrap_or(1)) {
+            sqlx::raw_sql(change).execute(&mut *tx).await?;
+            sqlx::query("insert into schema_version values ($1)").bind(n).execute(&mut *tx).await?;
         }
         tx.commit().await?;
 
@@ -113,17 +122,22 @@ impl App {
         Ok(())
     }
 
-    /// Stores the model's memory.
+    /// Stores the model's memory and what it has counted. Both or neither, so that after a crash nothing counts twice.
     pub async fn snapshot(&self) -> Result<()> {
-        let live = self.live.lock().await;
+        let mut live = self.live.lock().await;
+        let mut tx = self.db.begin().await?;
+        crate::metrics::store(&mut tx, live.fleet.counts()).await?;
         sqlx::query(
-            "insert into snapshot (seq, fleet) values ($1, $2)
-             on conflict (one) do update set seq = excluded.seq, fleet = excluded.fleet",
+            "insert into snapshot (seq, fleet, at) values ($1, $2, $3)
+             on conflict (one) do update set seq = excluded.seq, fleet = excluded.fleet, at = excluded.at",
         )
         .bind(live.seq)
         .bind(Json(&live.fleet))
-        .execute(&self.db)
+        .bind(self.now())
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
+        live.fleet.clear_counts();
         Ok(())
     }
 

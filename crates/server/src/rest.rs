@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use crate::{app::App, ask, auth::Caller, change, error::*, ingest, mcp};
+use crate::{app::App, ask, auth::Caller, change, error::*, ingest, mcp, metrics};
 use axum::{
     extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Path, Request},
     routing::{get, post},
@@ -44,6 +44,12 @@ struct AlarmSearch {
     #[serde(default)]
     ended: bool,
     limit: Option<i64>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Days {
+    days: Option<i64>,
 }
 
 #[derive(Default, Deserialize)]
@@ -93,6 +99,14 @@ pub fn router(app: App) -> Router {
             "/devices/{id}/life",
             post(|a: State, c: Caller, Path(id): Path<String>, b: Body<_>| async move { answer(change::life(&a, &c, &id, b.0).await) }),
         )
+        .route(
+            "/devices/{id}/metrics",
+            get(|a: State, c: Caller, Path(id): Path<String>, q: Query<Days>| async move {
+                answer(metrics::device(&a, &c, &id, q.0.days).await)
+            }),
+        )
+        .route("/metrics", get(|a: State, c: Caller, q: Query<_>| async move { answer(metrics::fleet(&a, &c, q.0).await) }))
+        .route("/findings", get(|a: State, c: Caller, q: Query<_>| async move { answer(metrics::findings(&a, &c, q.0).await) }))
         .route("/events", post(|a: State, c: Caller, b: Body<_>| async move { answer(ingest::events(&a, &c, b.0).await) }))
         .route(
             "/alarms",
@@ -118,6 +132,7 @@ pub fn router(app: App) -> Router {
     Router::new()
         .nest("/api/v1", v1)
         .route("/mcp", post(mcp::post))
+        .route("/metrics", get(|a: State, c: Caller| async move { metrics::prometheus(&a, &c).await }))
         .route("/health", get(|| async { "ok" }))
         .fallback(|| async { Error::not_found("page") })
         .layer(DefaultBodyLimit::max(8 * 1024 * 1024))

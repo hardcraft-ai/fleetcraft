@@ -43,7 +43,8 @@ other events in 8 seconds on an Apple silicon Mac, on one core. That is the mode
 ## Against a real network
 
 December 2026 in one house: 7 mains-powered nodes on 2.4 GHz (nRF24) that send a numbered frame every 10 seconds, 5 receivers, 1.6
-million frames. The numbers tell what was lost.
+million frames. The numbers tell what was lost. (Some frames are extra
+ones between the regular reports, so these losses are not the *delivery* of [metrics.md](metrics.md).)
 
 - **Five of the nodes** lost 2 to 4 % when all receivers are counted together, in runs of 1.0 to 1.1 on average.
 - **The two poor ones** lost 11 and 12 %, in runs of 1.1 and 1.4. The times when they were searching for the network are not in these figures.
@@ -56,12 +57,14 @@ The same frames through the rules:
 | Rule | Sensor alarms in the month | of these for a silence under 2 min |
 |---|---|---|
 | each node by its own silence, 4 intervals | 4788 | 4568 |
-| first version, losses taken as independent | 53 | 23 |
-| present, usual gaps learned | 32 | 5 |
+| losses taken as independent | 116 | 68 |
+| present, usual gaps learned | 77 | 36 |
 
-There were 50 silences of more than 10 minutes. The present rule raised a sensor alarm in 11. In the other 39 no receiver that
-usually hears the node was listening, and the alarm was for the receiver or the site. 26 of the 32 came from one node that kept losing
-the network. The receivers' own heartbeats were not recorded; a receiver was taken to listen when it had heard anything in the minute.
+There were 50 silences of more than 10 minutes. All were told: 16 as a sensor, 34 as a receiver or the site. 63 of
+the 77 came when a node had lost the network and was searching for it.
+
+An earlier version of this page said 32. The same transmission has a slightly different time at each receiver, and the rule took them
+for separate ones, which made it too careful by accident. The simulator had hidden this: its hubs now have clocks of their own. The receivers' own heartbeats were not recorded; a receiver was taken to listen when it had heard anything in the minute.
 
 The program for this is [replay.rs](../crates/model/examples/replay.rs). It takes recorded events, so anybody can try the
 rules on their own network before trusting them.

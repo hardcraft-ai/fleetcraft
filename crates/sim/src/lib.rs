@@ -198,7 +198,8 @@ impl Sim {
             let event = Event::Heard {
                 device: self.sensors[s].id.clone(),
                 hub: self.hubs[h].id.clone(),
-                t,
+                // Each hub has its own clock.
+                t: t + 20 * h as Millis,
                 rssi: Some(rssi.round() as f32),
                 snr: None,
             };

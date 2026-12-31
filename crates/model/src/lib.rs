@@ -4,8 +4,10 @@
 //! The rule everything rests on: **silence proves something only if somebody was listening.** A sensor is offline when a
 //! hub that normally hears it has listened long enough without hearing it. If nobody listened, the sensor is unknown.
 
+mod count;
 mod event;
 mod fleet;
 
+pub use count::{Counts, Day, HubDay, LinkDay, SensorDay, DAY};
 pub use event::{Event, Millis};
 pub use fleet::{Alarm, Connection, Factors, Fleet, Reception, UnknownDevice};

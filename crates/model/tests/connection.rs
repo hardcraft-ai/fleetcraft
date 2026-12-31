@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use fleetcraft_model::{Alarm, Connection::*, Event, Factors, Fleet, Millis};
+use fleetcraft_model::{SensorDay, Alarm, Connection::*, Event, Factors, Fleet, Millis};
 
 const S: Millis = 1000;
 const MIN: Millis = 60 * S;
@@ -218,4 +218,53 @@ fn registering_again_keeps_what_is_known() {
     assert_eq!(f.last_heard("s"), Some(MIN));
     f.retain(|_| false, |_| true);
     assert_eq!(f.connection("h", MIN), None);
+}
+
+#[test]
+fn every_transmission_is_heard_lost_or_blind() {
+    let mut f = fleet(&["h"], &["s"]);
+    // A day and a bit from an hour before midnight. Three are lost in a row, then the hub is away for two hours.
+    let start = 24 * 60 - 60;
+    for m in start..start + 600 {
+        if (m - start) / 60 != 5 && (m - start) / 60 != 6 {
+            f.apply(&beat("h", m * MIN), m * MIN).unwrap();
+            let n = (m - start) / 10;
+            if m % 10 == 0 && !(10..13).contains(&n) {
+                f.apply(&heard("s", "h", m * MIN), m * MIN).unwrap();
+            }
+        }
+    }
+    let days: Vec<_> = f.counts().sensors.iter().map(|((_, d), c)| (*d, *c)).collect();
+    assert_eq!(days[0], (0, SensorDay { heard: 6, ..Default::default() }));
+    assert_eq!(days[1], (1, SensorDay { heard: 60 - 6 - 3 - 12, lost: 3, blind: 12, gaps: 1, longest: 3 }));
+    let hub: Vec<_> = f.counts().hubs.values().copied().collect();
+    assert_eq!(hub[0].up_ms, 60 * MIN);
+    assert_eq!((hub[1].down_ms, hub[1].breaks), (121 * MIN, 1));
+    assert_eq!(f.counts().links.values().map(|l| l.heard).sum::<u32>(), 45);
+}
+
+#[test]
+fn long_gap_falls_on_the_days_it_covers() {
+    let mut f = fleet(&["h"], &["s"]);
+    f.apply(&heard("s", "h", 0), 0).unwrap();
+    beats(&mut f, &["h"], 0, 3 * 1440);
+    f.apply(&heard("s", "h", 3 * 1440 * MIN), 3 * 1440 * MIN).unwrap();
+    let lost: Vec<u32> = f.counts().sensors.values().map(|c| c.lost).collect();
+    assert_eq!(lost.iter().sum::<u32>(), 431);
+    assert!(lost[..3].iter().all(|n| (143..=144).contains(n)), "{lost:?}");
+}
+
+#[test]
+fn hubs_with_slightly_different_clocks_hear_one_transmission() {
+    let mut f = fleet(&["a", "b"], &["s"]);
+    for n in 0..100 {
+        let t = 10 * MIN * n + S;
+        beats(&mut f, &["a", "b"], 10 * n, 10 * n + 9);
+        f.apply(&heard("s", "a", t), t).unwrap();
+        // The clock of b runs behind on every other one, so that its time is before that of a.
+        let t = if n % 2 == 0 { t + 180 } else { t - 180 };
+        f.apply(&heard("s", "b", t), t).unwrap();
+    }
+    assert_eq!(f.counts().sensors.values().map(|c| c.heard).sum::<u32>(), 100);
+    assert!(f.receptions("s").all(|(_, r)| r.share > 0.99));
 }

@@ -34,6 +34,7 @@ below; anything else does not exist for it. Only a hash is stored. Roles from le
 | `GET /devices`, `POST /devices` | viewer, maintainer | search: `q, connection, life, area, after, limit`; new: `{id, type, area, interval_s}` |
 | `GET /devices/ID` | viewer | state, places, last values; who hears it, or who needs it |
 | `POST /devices/ID/life` | installer | `{life}`; takes it from its place if it is in one |
+| `GET /metrics`, `GET /findings`, `GET /devices/ID/metrics` | viewer | see [metrics.md](metrics.md) |
 | `GET /alarms?ended=true` | viewer | active, or also the past ones |
 | `POST /alarms/ID/acknowledge` | operator | |
 | `GET /audit?before=&limit=` | maintainer | newest first |
@@ -62,7 +63,7 @@ The server speaks MCP over HTTP at `/mcp`, with the same tokens. Make one with t
 claude mcp add --transport http fleetcraft https://fleet.example.org/mcp --header "Authorization: Bearer fct_..."
 ```
 
-The tools: `overview`, `alarms`, `find_devices`, `device`, `areas`, `places`, `measurements`. All of them only read, whatever
+The tools: `findings`, `fleet_metrics`, `device_metrics`, `overview`, `alarms`, `find_devices`, `device`, `areas`, `places`, `measurements`. All of them only read, whatever
 the token may do elsewhere.
 
 ## A restart

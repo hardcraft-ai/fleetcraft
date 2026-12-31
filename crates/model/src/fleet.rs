@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use crate::{Event, Millis};
+use crate::{count::Counts, Event, Millis};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -15,6 +15,8 @@ const BEST_SHARE: f32 = 0.95;
 const LONGEST_GAP: u32 = 24;
 /// How many transmissions of its own a sensor needs before they weigh as much as what the rest of the fleet does.
 const FLEET_WEIGHT: f32 = 10.0;
+/// Hubs stamp the same transmission with their own clocks. Times this close, or a quarter of the interval if that is less, are one.
+const SAME: Millis = 5000;
 /// Gaps fade from memory over about this many transmissions.
 const GAP_MEMORY: f32 = 2000.0;
 
@@ -174,11 +176,37 @@ pub struct Fleet {
     /// Of all sensors together, for those that have little history of their own.
     #[serde(default)]
     gaps: Gaps,
+    /// Not part of what is stored of the fleet: the counts are stored and cleared at the same moment.
+    #[serde(skip)]
+    counts: Counts,
 }
 
 impl Fleet {
     pub fn new(factors: Factors) -> Self {
         Self { factors, ..Self::default() }
+    }
+
+    /// What has been counted since `clear_counts`.
+    pub fn counts(&self) -> &Counts {
+        &self.counts
+    }
+
+    pub fn clear_counts(&mut self) {
+        self.counts = Counts::default();
+    }
+
+    pub fn is_hub(&self, id: &str) -> bool {
+        self.hubs.contains_key(id)
+    }
+
+    /// The reporting interval of a sensor.
+    pub fn sensor_interval(&self, id: &str) -> Option<Millis> {
+        self.sensors.get(id).map(|s| s.interval)
+    }
+
+    /// The connection of a device as a sensor, also when it is a hub as well.
+    pub fn sensor_connection(&self, id: &str, now: Millis) -> Option<Connection> {
+        self.sensors.get(id).map(|s| self.sensor_state(s, now))
     }
 
     /// Tells that the server starts to listen now. Hubs are given time to report before they are called silent.
@@ -244,6 +272,10 @@ impl Fleet {
     fn hub_alive(&mut self, hub: &str, now: Millis) {
         let late = u64::from(self.factors.late);
         if let Some(h) = self.hubs.get_mut(hub) {
+            // Over a stop of the server nothing is known.
+            if let Some(seen) = h.seen.filter(|seen| *seen >= self.started && *seen < now) {
+                self.counts.hub(hub, seen, now, now - seen <= u64::from(self.factors.offline) * h.interval);
+            }
             if h.seen.is_none_or(|seen| now.saturating_sub(seen) > late * h.interval) {
                 h.since = now;
             }
@@ -253,13 +285,16 @@ impl Fleet {
 
     fn sensor_heard(&mut self, sensor: &str, hub: &str, t: Millis, rssi: Option<f32>, now: Millis) {
         let Some(mut s) = self.sensors.remove(sensor) else { return };
+        let t = s.last.filter(|last| last.abs_diff(t) <= SAME.min(s.interval / 4)).unwrap_or(t);
         if s.last.is_none_or(|last| t > last) {
             if let Some(last) = s.last {
                 // The interval tells how many transmissions nobody heard. A longer gap is the sensor's own silence.
                 let all_sent = ((t - last + s.interval / 2) / s.interval.max(1)).max(1);
                 let sent = all_sent.min(self.factors.offline.into()) as u32;
                 let best = s.receptions.iter().max_by(|a, b| a.1.share.total_cmp(&b.1.share)).and_then(|(id, _)| self.hubs.get(id));
-                if best.is_some_and(|h| h.since <= last && self.hub_state(h, now) == Connection::Online) {
+                let listened = best.is_some_and(|h| h.since <= last && self.hub_state(h, now) == Connection::Online);
+                self.counts.heard(sensor, s.last, t, all_sent - 1, s.interval, listened);
+                if listened {
                     let missed = (all_sent - 1).min(LONGEST_GAP.into()) as u32;
                     s.gaps.add(missed, GAP_MEMORY);
                     self.gaps.add(missed, GAP_MEMORY * self.sensors.len().max(1) as f32);
@@ -270,6 +305,9 @@ impl Fleet {
                         r.missed(sent, t); // Turned into a hit below, and when the other hubs tell that they heard it.
                     }
                 }
+            }
+            if s.last.is_none() {
+                self.counts.heard(sensor, None, t, 0, s.interval, true);
             }
             s.last = Some(t);
             s.heard = s.heard.saturating_add(1);
@@ -284,6 +322,7 @@ impl Fleet {
                     r.missed(1, t);
                 }
                 r.share = (r.share + r.step()).min(1.0);
+                self.counts.link(sensor, hub, t, rssi);
             }
             r.last = t;
             r.rssi = rssi.or(r.rssi);

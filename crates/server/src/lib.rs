@@ -8,6 +8,7 @@ pub mod change;
 pub mod error;
 pub mod ingest;
 pub mod mcp;
+pub mod metrics;
 pub mod rest;
 
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
