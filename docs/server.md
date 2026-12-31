@@ -20,6 +20,22 @@ reached from anywhere else. Run only one server for a database.
 below; anything else does not exist for it. Only a hash is stored. Roles from least to most: `viewer`, `operator`,
 `installer`, `maintainer`, `administrator`. An `adapter` stands apart: it brings events in and can read nothing.
 
+## The page
+
+`/` shows what to do now, by site: the reasons, what to take along, the place and a link to directions (Google Maps, opened
+only when pressed). On a phone it is one column, on a wide screen several. With the role `operator` or higher an alarm can be taken with one press; the others then see by
+whom.
+
+Sign in with a token, or open a link that carries it: `https://fleet.example.org/#fct_...`. The part after `#` is not sent to the server and is
+wiped from the address at once, but the link itself is a key: give each person a token of their own, with the smallest role, area and time that will do. The browser keeps the token until
+*Sign out*.
+
+To see it with a made-up fleet, in a schema of its own that is dropped at Ctrl-C:
+
+```
+cargo run --example demo      # with DATABASE_URL; prints the link
+```
+
 ## REST, under `/api/v1`
 
 | Request | Role | |
@@ -84,7 +100,9 @@ FLEETCRAFT_TEST_DB=postgresql://user@host/fleetcraft_test cargo test
 
 ## Limits of this version
 
-- No pages, no sign-in for people, no OpenAPI description, no adapters, no webhooks.
+- One page only: no pages for hubs, devices or places. In English only. It needs a connection: an open list stays on the screen without one, but the page does not open.
+- Only alarms can be taken, not findings or batteries.
+- No sign-in for people, no OpenAPI description, no adapters, no webhooks.
 - Alarms: only silence. No severity, routing or maintenance windows.
 - Old events are never removed or thinned out.
 - The audit log cannot be changed through the server, and the database refuses it too, but the owner of the database can

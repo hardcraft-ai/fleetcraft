@@ -525,6 +525,24 @@ async fn batteries_are_forecast_and_the_work_is_joined_into_one_list() {
     let one = b.get("/next?limit=1").await;
     assert_eq!((one["sites"].as_array().unwrap().len(), one["other_sites"][0]["name"].clone()), (1, json!("South")));
 
+    // A battery that only in the worst case ends in 90 days is left alone. A likely one is changed while there.
+    // The battery does not hide a more urgent fault of the same device.
+    let mute = |n: &Value| n["sites"][0]["tasks"].as_array().unwrap().iter().find(|t| t["device"] == "silent-type").cloned();
+    let today = b.app.now().date_naive();
+    for (likely, when) in [(200, None), (80, Some("while_there"))] {
+        sqlx::query("update battery set empty_earliest = $1, empty_likely = $2 where device_id = 'silent-type'")
+            .bind(today + Duration::days(70)).bind(today + Duration::days(likely)).execute(&b.app.db).await.unwrap();
+        let task = mute(&b.get("/next").await);
+        assert_eq!(task.as_ref().map(|t| t["when"].as_str().unwrap()), when, "{task:?}");
+    }
+    for back in 1..5i32 {
+        sqlx::query("insert into sensor_day values ($1, $2, 50, 50, 0, 1, 1) on conflict (device_id, day) do update set heard = 50, lost = 50")
+            .bind("silent-type").bind(today - Duration::days(back.into())).execute(&b.app.db).await.unwrap();
+    }
+    let task = mute(&b.get("/next").await).unwrap();
+    assert!(task["when"] == "next_trip" && !task["do"].as_str().unwrap().contains("battery."), "{task}");
+    assert_eq!(task["reasons"].as_array().unwrap().len(), 2, "{task}");
+
     // A viewer of the other site is told of that site only.
     let viewer = b.token("viewer", south).await;
     let theirs = b.ask(&viewer, "GET", "/api/v1/next", Value::Null).await.1;
@@ -538,5 +556,26 @@ async fn batteries_are_forecast_and_the_work_is_joined_into_one_list() {
     let next = b.get("/next").await;
     assert!(next["every_hub_silent"] == true && next["answer"].as_str().unwrap().starts_with("Every hub is silent"), "{next}");
     assert_eq!(next["sites_by_when"]["now"], 2);
+    b.end().await;
+}
+
+#[tokio::test]
+async fn page_is_open_to_all_but_holds_nothing_and_runs_only_its_own_code() {
+    let Some(b) = Bench::new("page").await else { return };
+    for (path, kind) in [("/", "text/html"), ("/page.css", "text/css"), ("/page.js", "text/javascript")] {
+        let answer = b.web.clone().oneshot(Request::builder().uri(path).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(answer.status(), 200, "{path}");
+        let header = |name: &str| answer.headers()[name].to_str().unwrap().to_string();
+        assert!(header("content-type").starts_with(kind), "{path}");
+        let policy = header("content-security-policy");
+        assert!(policy.contains("default-src 'none'") && policy.contains("frame-ancestors 'none'") && !policy.contains("unsafe"), "{policy}");
+        assert_eq!(header("referrer-policy"), "no-referrer");
+    }
+    // Every element that the script looks for is on the page.
+    let (html, js) = (include_str!("../src/page/index.html"), include_str!("../src/page/page.js"));
+    for id in js.split("$('").skip(1).filter_map(|s| s.split('\'').next()) {
+        assert!(html.contains(&format!("id=\"{id}\"")), "{id}");
+    }
+    assert!(!js.contains("innerHTML"));
     b.end().await;
 }

@@ -1,11 +1,11 @@
 # FleetCraft
 
-> Open fleet management for hubs, sensors and SIMs: devices, places, mobile subscriptions, health, alarms, staged updates, rights and an audit log, run by the user's own AI. Part of Hardcraft (https://hardcraft.ai). Plan stage since 31 December 2026: a model exists, a simulator and a first server (REST, MCP, PostgreSQL) run, no pages or adapters yet.
+> Open fleet management for hubs, sensors and SIMs: devices, places, mobile subscriptions, health, alarms, staged updates, rights and an audit log, run by the user's own AI. Part of Hardcraft (https://hardcraft.ai). Plan stage since 31 December 2026: a model exists, a simulator and a first server (REST, MCP, PostgreSQL) run, one page (what to do now), no adapters yet.
 
 Key points: one organisation per installation; no fee per device; no paid edition; adapters turn any network into four events (heard, measurement, status, reply) and one command; a sensor is "unknown" when all its hubs are offline; AI access is read-only by default. Code Apache-2.0, documentation CC BY 4.0.
 
 - [The model](docs/model.md): entities, provisioning, installation and documentation of places, connection states, health, data and energy budgets, SIMs and subscriptions, costs and customer billing, maintenance and visits, alarms, campaigns, rights, interfaces
-- [The server](docs/server.md): start, REST interface, MCP for an AI, limits
+- [The server](docs/server.md): start, the page for people at `/`, a demo fleet, REST interface, MCP for an AI, limits
 - [Metrics, findings and what to do now](docs/metrics.md): one work list by site (`what_now`), battery forecasts, delivery, hubs up, alarm figures, findings with reasons, Prometheus
 - [Research](docs/research.md): papers behind the choices, and what they changed
 - [The simulator](docs/simulator.md): how to run it, results, limits

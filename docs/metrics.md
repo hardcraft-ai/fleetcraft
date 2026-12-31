@@ -4,7 +4,7 @@ Figures that tell whether the fleet does its work, findings that tell what is wr
 
 ## What should I do now?
 
-`GET /next`, or the MCP tool `what_now`. Alarms, findings and battery forecasts in one list **by site**, because the costly thing is the trip,
+The server's own page at `/`, `GET /next`, or the MCP tool `what_now`. Alarms, findings and battery forecasts in one list **by site**, because the costly thing is the trip,
 not the task. The answer begins with one sentence, for example *"3 sites to visit: 1 now, 0 this week, 2 on the next trip. Start with North: ..."*
 
 | When | What |
@@ -12,10 +12,10 @@ not the task. The answer begins with one sentence, for example *"3 sites to visi
 | `now` | a silent site; a silent hub whose sensors nobody else hears |
 | `this_week` | a silent sensor or hub; a hub that hears worse, or breaks often and is needed; a battery likely to end in 7 days |
 | `next_trip` | a battery that may end in 30 days (`days`); a poor or worsening link; an alarm that repeats |
-| `while_there` | a battery that may end in three times that. Told only if the site has something to go for |
+| `while_there` | a battery likely to end in three times that. Told only if the site has something to go for |
 | `at_desk` | looked into without going: a device that uses more than others, a hub without a spare |
 
-- A device is one task with all its reasons. What was found first says what to do.
+- A device is one task with all its reasons. The most urgent says what to do.
 - A sensor that went silent when its battery may have been empty is a battery to change, not a sensor to replace.
 - `take_along` counts the batteries and spares for the trip. Each task has its place, directions and location.
 - If every hub is silent at once, that is told first: the fault is then in what they share.

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FleetCraft: what to do now</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#eae1cd">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23285a4d'/%3E%3Cpath d='M4 8.5l3 3 5-7' fill='none' stroke='%23f7f1e3' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/page.css">
+</head>
+<body>
+<header>
+  <strong>FleetCraft</strong>
+  <a id="up" href="#" hidden>All sites</a>
+  <span class="gap"></span>
+  <select id="days" aria-label="Batteries that may end in" hidden>
+    <option value="7">Batteries: 7 days</option><option value="30" selected>Batteries: 30 days</option><option value="90">Batteries: 90 days</option>
+  </select>
+  <button id="again" type="button" hidden>Refresh</button>
+</header>
+<p id="notice" role="alert" hidden></p>
+<main id="work" hidden>
+  <h1 id="answer"></h1>
+  <ul id="counts"></ul>
+  <div id="sites"></div>
+  <section id="rest" hidden><h2>Other sites</h2><ul></ul></section>
+</main>
+<form id="enter" hidden>
+  <h1>What needs doing in your fleet?</h1>
+  <label for="token">Your token</label>
+  <input id="token" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" placeholder="fct_..." required>
+  <button type="submit">Show the work</button>
+  <p>Whoever runs the server makes the token. It is kept in this browser until you sign out.</p>
+</form>
+<footer id="foot" hidden><span id="about"></span> <button id="leave" type="button">Sign out</button></footer>
+<noscript>This page needs JavaScript.</noscript>
+<script src="/page.js"></script>
+</body>
+</html>

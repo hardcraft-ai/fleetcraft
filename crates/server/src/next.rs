@@ -17,7 +17,7 @@ pub struct Ahead {
     pub limit: Option<usize>,
 }
 
-/// A battery is changed on a trip that is made anyway if it would end within this many times the usual look ahead.
+/// A battery is changed on a trip that is made anyway if it is likely to end within this many times the usual look ahead.
 const WHILE_THERE: i64 = 3;
 /// A battery likely to end this soon does not wait for the next trip.
 const SOON: i64 = 7;
@@ -106,9 +106,11 @@ pub async fn next(app: &App, c: &Caller, p: Ahead) -> Result<Value> {
         None => {
             tasks.insert((site(area), who), t);
         }
-        // What comes first has the say in what to do, the rest adds its reasons.
+        // The most urgent has the say in what to do, of equals the first. The rest adds its reasons.
         Some(old) => {
-            old.when = old.when.min(t.when);
+            if t.when < old.when {
+                (old.when, old.todo) = (t.when, t.todo);
+            }
             old.battery |= t.battery;
             old.silenced = old.silenced.max(t.silenced);
             old.reasons.extend(t.reasons);
@@ -164,9 +166,12 @@ pub async fn next(app: &App, c: &Caller, p: Ahead) -> Result<Value> {
         let Some(spot) = spots.get(device.as_str()) else { continue };
         let kind = f["finding"].as_str().unwrap_or_default();
         let ends = batteries.get(&device);
+        let likely = ends.and_then(|b| b.empty_likely).map(|e| (e - today).num_days());
         let when = match kind {
-            "battery_ends" if ends.is_some_and(|b| b.empty_likely.is_some_and(|e| (e - today).num_days() <= SOON)) => When::ThisWeek,
+            "battery_ends" if likely.is_some_and(|l| l <= SOON) => When::ThisWeek,
             "battery_ends" if ends.is_some_and(|b| b.ends_within(today, ahead).is_some()) => When::NextTrip,
+            // The earliest end is only a worst case: a battery half full is not changed for its sake.
+            "battery_ends" if likely.is_some_and(|l| l > ahead * WHILE_THERE) => continue,
             "battery_ends" => When::WhileThere,
             "hub_hears_worse" => When::ThisWeek,
             "unsteady_hub" if f["figures"]["sensors_only_it_hears_well"].as_u64() > Some(0) => When::ThisWeek,

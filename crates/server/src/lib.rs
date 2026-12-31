@@ -11,6 +11,7 @@ pub mod ingest;
 pub mod mcp;
 pub mod metrics;
 pub mod next;
+pub mod page;
 pub mod rest;
 
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};

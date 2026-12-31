@@ -7,7 +7,7 @@ who may do what. For anyone with more devices than fit in one head, from one fie
 
 > **Status:** started 31 December 2026, plan stage. The [model](docs/model.md) is a draft. A
 > [simulator](docs/simulator.md) and the first [server](docs/server.md) run: devices, places, rights, alarms and an audit
-> log over REST and MCP, battery forecasts, and one list of what to do now. **There are no pages, no sign-in for people and no adapters yet, and no real fleet has used it.**
+> log over REST and MCP, battery forecasts, and one list of what to do now, also as a page for the phone. **There are no other pages, no sign-in for people and no adapters yet, and no real fleet has used it.**
 
 ## The idea
 
@@ -41,7 +41,7 @@ who may do what. For anyone with more devices than fit in one head, from one fie
 ## Read more
 
 - [The model](docs/model.md): devices, places, provisioning and installation, data and energy budgets, SIMs, billing, health, alarms, updates, maintenance, rights, interfaces.
-- [The server](docs/server.md): starting it, the interface, connecting an AI.
+- [The server](docs/server.md): starting it, the page, the interface, connecting an AI.
 - [Metrics, findings and what to do now](docs/metrics.md): how the fleet does, when batteries end, and one list of work by site.
 - [Research](docs/research.md): papers on the same questions, and what was taken from them.
 - [The simulator](docs/simulator.md): a fleet that breaks on purpose, and what the model makes of it.

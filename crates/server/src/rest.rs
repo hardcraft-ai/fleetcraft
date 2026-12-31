@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use crate::{app::App, ask, auth::Caller, change, error::*, ingest, mcp, metrics, next};
+use crate::{app::App, ask, auth::Caller, change, error::*, ingest, mcp, metrics, next, page};
 use axum::{
     extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Path, Request},
     routing::{get, post},
@@ -135,6 +135,7 @@ pub fn router(app: App) -> Router {
             post(|a: State, c: Caller, Path(id): Path<i64>| async move { answer(change::revoke(&a, &c, id).await) }),
         );
     Router::new()
+        .merge(page::routes())
         .nest("/api/v1", v1)
         .route("/mcp", post(mcp::post))
         .route("/metrics", get(|a: State, c: Caller| async move { metrics::prometheus(&a, &c).await }))
