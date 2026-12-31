@@ -56,5 +56,5 @@ h2 { font-size: 1.3rem; line-height: 1.2; }
 #enter h1 { font-size: 1.9rem; line-height: 1.15; }
 #enter button { background: var(--trip); border-color: var(--trip); color: #fff; }
 footer { margin-top: 1.5rem; color: var(--soft); }
-@media (max-width: 480px) { #counts li { padding: .35rem .5rem; font-size: .85rem; } }
+@media (max-width: 480px) { body > header { gap: .4rem; } #counts li { padding: .35rem .5rem; font-size: .85rem; } }
 @media print { header select, button, footer, .do a { display: none; } article { break-inside: avoid; } }
