@@ -30,11 +30,12 @@ below; anything else does not exist for it. Only a hash is stored. Roles from le
 | `GET /places?area=`, `POST /places` | viewer, installer | `{area, name, lat, lon, accuracy_m, directions}` |
 | `POST /places/ID/install` | installer | `{device}`; in a swap also `old_goes_to`: `in_stock`, `in_repair` or `retired` |
 | `GET /places/ID/measurements` | viewer | `quantity, from, to, limit`; goes on over swaps |
-| `GET /device-types`, `POST /device-types` | viewer, maintainer | `{id, name, hub, sensor, interval_s}` |
+| `GET /device-types`, `POST /device-types` | viewer, maintainer | `{id, name, hub, sensor, interval_s, battery?}` |
+| `POST /device-types/ID/battery` | maintainer | the battery of the type, or `null`; see [metrics.md](metrics.md#batteries) |
 | `GET /devices`, `POST /devices` | viewer, maintainer | search: `q, connection, life, area, after, limit`; new: `{id, type, area, interval_s}` |
 | `GET /devices/ID` | viewer | state, places, last values; who hears it, or who needs it |
 | `POST /devices/ID/life` | installer | `{life}`; takes it from its place if it is in one |
-| `GET /metrics`, `GET /findings`, `GET /devices/ID/metrics` | viewer | see [metrics.md](metrics.md) |
+| `GET /next`, `GET /metrics`, `GET /findings`, `GET /devices/ID/metrics` | viewer | see [metrics.md](metrics.md) |
 | `GET /alarms?ended=true` | viewer | active, or also the past ones |
 | `POST /alarms/ID/acknowledge` | operator | |
 | `GET /audit?before=&limit=` | maintainer | newest first |
@@ -48,7 +49,7 @@ An error is `{"error": "..."}` with a fitting status.
 ```json
 [{"kind": "heard", "device": "s1", "hub": "h1", "t": 1798675200000, "rssi": -87},
  {"kind": "measurement", "device": "s1", "t": 1798675200000, "quantity": "temperature", "value": 4.5, "unit": "C"},
- {"kind": "status", "device": "h1", "t": 1798675200000, "fw": "1.2.0", "battery_mv": 3600}]
+ {"kind": "status", "device": "h1", "t": 1798675200000, "fw": "1.2.0", "battery_mv": 3600, "charge_used_mah": 12.5}]
 ```
 
 `t` is milliseconds since 1970 at the origin. For a sensor, `heard` is what keeps it alive. For a hub, anything that comes
@@ -63,7 +64,7 @@ The server speaks MCP over HTTP at `/mcp`, with the same tokens. Make one with t
 claude mcp add --transport http fleetcraft https://fleet.example.org/mcp --header "Authorization: Bearer fct_..."
 ```
 
-The tools: `findings`, `fleet_metrics`, `device_metrics`, `overview`, `alarms`, `find_devices`, `device`, `areas`, `places`, `measurements`. All of them only read, whatever
+The tools: `what_now`, `findings`, `fleet_metrics`, `device_metrics`, `overview`, `alarms`, `find_devices`, `device`, `areas`, `places`, `measurements`. All of them only read, whatever
 the token may do elsewhere.
 
 ## A restart

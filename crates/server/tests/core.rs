@@ -3,7 +3,7 @@
 //! (`postgresql://user@host/fleetcraft_test`); each test makes a schema of its own and drops it. Skipped otherwise.
 use axum::{body::Body, http::Request, Router};
 use chrono::{DateTime, Duration, Utc};
-use fleetcraft_server::{app::App, auth::*, change, connect, ingest, rest};
+use fleetcraft_server::{app::App, auth::*, battery, change, connect, ingest, rest};
 use fleetcraft_sim::{Config, Fault, Sim, HOUR, MINUTE};
 use serde_json::{json, Value};
 use std::sync::{
@@ -413,6 +413,130 @@ async fn tables_of_the_first_version_are_brought_up_to_date() {
     }
     let kept: i64 = sqlx::query_scalar("select count(*) from area where name = 'kept'").fetch_one(&db).await.unwrap();
     let version: i32 = sqlx::query_scalar("select max(version) from schema_version").fetch_one(&db).await.unwrap();
-    assert_eq!((kept, version), (1, 2));
+    assert_eq!((kept, version), (1, 3));
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!("drop schema {schema} cascade"))).execute(&db).await.unwrap();
+}
+
+#[tokio::test]
+async fn batteries_are_forecast_and_the_work_is_joined_into_one_list() {
+    let Some(mut b) = Bench::new("batteries").await else { return };
+    let run = |cell: &str| -> Vec<f64> {
+        let lines = include_str!("../../model/tests/data/li_ion_runs.csv").lines();
+        let mut days = vec![f64::NAN; 70];
+        lines.filter(|l| l.starts_with(cell)).for_each(|l| {
+            let v: Vec<_> = l.split(',').collect();
+            days[v[1].parse::<usize>().unwrap()] = v[2].parse().unwrap();
+        });
+        days
+    };
+    let li_ion = json!({ "chemistry": "li_ion", "capacity_mah": 2850, "empty_mv": 3365 });
+    let flat = json!({ "chemistry": "li_socl2", "capacity_mah": 1000, "empty_mv": 3000 });
+    b.post("/device-types", json!({ "id": "hub", "name": "Hub", "hub": true, "interval_s": 86400 })).await;
+    b.post("/device-types", json!({ "id": "cell", "name": "Cell", "sensor": true, "interval_s": 86400, "battery": li_ion })).await;
+    b.post("/device-types", json!({ "id": "lithium", "name": "Lithium", "sensor": true, "interval_s": 86400 })).await;
+    b.post("/device-types/lithium/battery", flat.clone()).await;
+    let wrong = json!({ "chemistry": "li_ion", "empty_mv": 0 });
+    assert_eq!(b.ask(&b.admin, "POST", "/api/v1/device-types/cell/battery", wrong).await.0, 400);
+    assert_eq!(b.ask(&b.admin, "POST", "/api/v1/device-types/none/battery", Value::Null).await.0, 404);
+
+    let north = b.post("/areas", json!({ "parent": b.root, "name": "North", "site": true })).await["id"].as_i64().unwrap();
+    let south = b.post("/areas", json!({ "parent": b.root, "name": "South", "site": true })).await["id"].as_i64().unwrap();
+    for (id, kind, area) in [("hub-n", "hub", north), ("hub-s", "hub", south), ("empties", "cell", north), ("ending", "cell", north), ("silent-type", "lithium", north)] {
+        b.installed(id, kind, area).await;
+    }
+    for n in 0..6 {
+        b.installed(&format!("count-{n}"), "lithium", south).await;
+    }
+    let (first, second) = (run("b"), run("a"));
+    let mut adapter = String::new();
+    let begin = b.ms();
+    for day in 0..52usize {
+        let t = begin + day as i64 * 86_400_000 + 3_600_000;
+        b.clock.store(t + 1000, Ordering::SeqCst);
+        let mut e = Vec::new();
+        let mut tell = |id: &str, hub: &str, status: Value| {
+            e.push(json!({ "kind": "heard", "device": id, "hub": hub, "t": t }));
+            let mut s = json!({ "kind": "status", "device": id, "t": t });
+            s.as_object_mut().unwrap().extend(status.as_object().unwrap().clone());
+            e.push(s);
+        };
+        if first[day] > 0.0 {
+            tell("empties", "hub-n", json!({ "battery_mv": first[day] as u32 }));
+        }
+        if second[day] > 0.0 {
+            tell("ending", "hub-n", json!({ "battery_mv": second[day] as u32 }));
+        }
+        tell("silent-type", "hub-n", json!({ "battery_mv": 3600 }));
+        for n in 0..6 {
+            // The battery of the last one was changed on day 20: its count began again.
+            let used = if n == 5 && day >= 20 { day - 20 } else { day } as f64 * if n == 0 { 4.0 } else { 1.0 };
+            tell(&format!("count-{n}"), "hub-s", json!({ "charge_used_mah": used, "battery_mv": 3600 }));
+        }
+        e.extend(["hub-n", "hub-s"].map(|h| json!({ "kind": "status", "device": h, "t": t })));
+        if day % 25 == 0 {
+            // Tokens are valid for 30 days.
+            adapter = b.token("adapter", b.root).await;
+        }
+        assert_eq!(b.ask(&adapter, "POST", "/api/v1/events", json!(e)).await.0, 200);
+        ingest::check(&b.app).await.unwrap();
+    }
+    b.admin = b.token("administrator", b.root).await;
+    b.app.snapshot().await.unwrap();
+    battery::refresh(&b.app).await.unwrap();
+    battery::refresh(&b.app).await.unwrap(); // A second time changes nothing.
+
+    // The one that ran out has taught the curve, and its curve tells the end of the other: day 60 in truth, 9 days ahead.
+    let types = b.get("/device-types").await;
+    let cell = types["device_types"].as_array().unwrap().iter().find(|t| t["id"] == "cell").unwrap().clone();
+    assert_eq!(cell["learned"]["batteries"], 1, "{cell}");
+    let ending = b.get("/devices/ending/metrics?days=60").await["battery"].clone();
+    assert_eq!(ending["from"], "learned_curve");
+    let days = ending["empty"]["likely_in_days"].as_i64().unwrap();
+    assert!((4..=20).contains(&days), "{ending}");
+    assert_eq!(ending["by_day"].as_array().unwrap().len(), second[..52].iter().filter(|v| **v > 0.0).count());
+
+    // Counted charge: 1 mAh a day of 1000 is 42 uA. The changed battery began from full.
+    let counted = b.get("/devices/count-5/metrics").await["battery"].clone();
+    assert_eq!((counted["from"].clone(), counted["mah_per_day"].clone()), (json!("charge_counter"), json!(1.0)));
+    assert_eq!((counted["mean_current_ua"].clone(), counted["percent_left"].clone()), (json!(41.7), json!(97.0)));
+    let mute = b.get("/devices/silent-type/metrics").await["battery"].clone();
+    assert!(mute["empty"]["likely"].is_null() && mute["not_known_because"].as_str().unwrap().contains("voltage"), "{mute}");
+
+    let f = b.get("/findings").await;
+    let of = |kind: &str| f["findings"].as_array().unwrap().iter().filter(|x| x["finding"] == kind).map(|x| x["device"].clone()).collect::<Vec<_>>();
+    assert_eq!(of("uses_more_than_others"), [json!("count-0")]);
+    assert!(of("battery_ends").contains(&json!("ending")));
+    let m = b.get("/metrics").await["batteries"].clone();
+    assert_eq!((m["counted"].clone(), m["not_known"].clone()), (json!(9), json!(1)), "{m}");
+
+    // One list: the dead sensor and the ending battery are one trip to North, with two batteries along.
+    let next = b.get("/next").await;
+    let site = next["sites"][0].clone();
+    assert_eq!((site["name"].clone(), site["when"].clone()), (json!("North"), json!("this_week")), "{next}");
+    let devices: Vec<_> = site["tasks"].as_array().unwrap().iter().map(|t| t["device"].clone()).collect();
+    assert!(devices[..2].contains(&json!("empties")) && devices.contains(&json!("ending")), "{site}");
+    let dead = site["tasks"].as_array().unwrap().iter().find(|t| t["device"] == "empties").unwrap();
+    assert!(dead["do"].as_str().unwrap().contains("battery") && dead["place_name"] == "place of empties", "{dead}");
+    assert_eq!(site["take_along"], json!({ "battery li_ion for cell": 2 }));
+    assert!(next["answer"].as_str().unwrap().contains("1 site to visit") && next["answer"].as_str().unwrap().contains("Start with North"));
+    // High use is looked into without going there.
+    assert_eq!((next["sites"][1]["name"].clone(), next["sites"][1]["when"].clone()), (json!("South"), json!("at_desk")));
+
+    let one = b.get("/next?limit=1").await;
+    assert_eq!((one["sites"].as_array().unwrap().len(), one["other_sites"][0]["name"].clone()), (1, json!("South")));
+
+    // A viewer of the other site is told of that site only.
+    let viewer = b.token("viewer", south).await;
+    let theirs = b.ask(&viewer, "GET", "/api/v1/next", Value::Null).await.1;
+    assert!(!theirs.to_string().contains("North") && !theirs.to_string().contains("ending"), "{theirs}");
+    assert!(theirs["answer"].as_str().unwrap().starts_with("Nothing needs a visit"), "{theirs}");
+    assert_eq!(b.ask(&viewer, "POST", "/api/v1/device-types/cell/battery", Value::Null).await.0, 403);
+
+    // Both hubs silent: their common cause comes first.
+    b.pass(Duration::days(6));
+    ingest::check(&b.app).await.unwrap();
+    let next = b.get("/next").await;
+    assert!(next["every_hub_silent"] == true && next["answer"].as_str().unwrap().starts_with("Every hub is silent"), "{next}");
+    assert_eq!(next["sites_by_when"]["now"], 2);
+    b.end().await;
 }

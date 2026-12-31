@@ -9,7 +9,7 @@ fn heard(device: &str, hub: &str, t: Millis) -> Event {
 }
 
 fn beat(hub: &str, t: Millis) -> Event {
-    Event::Status { device: hub.into(), t, fw: None, battery_mv: None, uptime_s: None }
+    Event::Status { device: hub.into(), t, fw: None, battery_mv: None, charge_used_mah: None, uptime_s: None }
 }
 
 /// One site, hubs that beat every minute, sensors that report every ten.

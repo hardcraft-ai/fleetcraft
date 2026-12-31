@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use crate::{app::App, ask, auth::Caller, change, error::*, ingest, mcp, metrics};
+use crate::{app::App, ask, auth::Caller, change, error::*, ingest, mcp, metrics, next};
 use axum::{
     extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Path, Request},
     routing::{get, post},
@@ -87,6 +87,10 @@ pub fn router(app: App) -> Router {
                 .post(|a: State, c: Caller, b: Body<_>| async move { answer(change::device_type(&a, &c, b.0).await) }),
         )
         .route(
+            "/device-types/{id}/battery",
+            post(|a: State, c: Caller, Path(id): Path<String>, b: Body<_>| async move { answer(change::battery(&a, &c, &id, b.0).await) }),
+        )
+        .route(
             "/devices",
             get(|a: State, c: Caller, q: Query<_>| async move { answer(ask::devices(&a, &c, q.0).await) })
                 .post(|a: State, c: Caller, b: Body<_>| async move { answer(change::device(&a, &c, b.0).await) }),
@@ -105,6 +109,7 @@ pub fn router(app: App) -> Router {
                 answer(metrics::device(&a, &c, &id, q.0.days).await)
             }),
         )
+        .route("/next", get(|a: State, c: Caller, q: Query<_>| async move { answer(next::next(&a, &c, q.0).await) }))
         .route("/metrics", get(|a: State, c: Caller, q: Query<_>| async move { answer(metrics::fleet(&a, &c, q.0).await) }))
         .route("/findings", get(|a: State, c: Caller, q: Query<_>| async move { answer(metrics::findings(&a, &c, q.0).await) }))
         .route("/events", post(|a: State, c: Caller, b: Body<_>| async move { answer(ingest::events(&a, &c, b.0).await) }))

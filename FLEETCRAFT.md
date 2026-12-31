@@ -21,6 +21,7 @@
 3. *First version done:* core: areas, places, devices, reception, rights, audit log, alarms, REST and MCP. Still to do:
    OpenAPI description, sign-in for people, the first real adapter.
    Metrics and findings are done as well ([docs/metrics.md](docs/metrics.md)); they have not been tuned on a real fleet.
+   So are battery forecasts, tried on three real discharges, and `what_now`: one list of work by site.
 4. Hub and device pages.
 5. Alarms: cause first, acknowledging, routing.
 6. Provisioning, then installing and visits with a phone: location, floor plan, photos, tasks.

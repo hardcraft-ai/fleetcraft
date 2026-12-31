@@ -37,6 +37,15 @@ pub struct HubDay {
     pub breaks: u32,
 }
 
+/// What a device told of its battery.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BatteryDay {
+    pub mv_sum: f64,
+    pub mv_count: u32,
+    /// The largest reading of the device's own charge counter.
+    pub used_mah: Option<f64>,
+}
+
 /// Counts since they were last cleared. Whoever stores them clears them.
 #[derive(Clone, Debug, Default)]
 pub struct Counts {
@@ -44,6 +53,7 @@ pub struct Counts {
     /// By sensor, hub and day.
     pub links: BTreeMap<(String, String, Day), LinkDay>,
     pub hubs: BTreeMap<(String, Day), HubDay>,
+    pub batteries: BTreeMap<(String, Day), BatteryDay>,
 }
 
 pub(crate) fn day(t: Millis) -> Day {
@@ -82,6 +92,22 @@ impl Counts {
         if let Some(rssi) = rssi {
             c.rssi_sum += f64::from(rssi);
             c.rssi_count += 1;
+        }
+    }
+
+    pub(crate) fn battery(&mut self, device: &str, t: Millis, mv: Option<u32>, used_mah: Option<f64>) {
+        // Zero is a reading that failed.
+        let (mv, used_mah) = (mv.filter(|mv| *mv > 0), used_mah.filter(|u| u.is_finite() && *u >= 0.0));
+        if mv.is_none() && used_mah.is_none() {
+            return;
+        }
+        let c = self.batteries.entry((device.into(), day(t))).or_default();
+        if let Some(mv) = mv {
+            c.mv_sum += f64::from(mv);
+            c.mv_count += 1;
+        }
+        if used_mah.is_some_and(|u| c.used_mah.is_none_or(|was| u > was)) {
+            c.used_mah = used_mah;
         }
     }
 

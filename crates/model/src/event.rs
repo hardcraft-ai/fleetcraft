@@ -26,6 +26,9 @@ pub enum Event {
         fw: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         battery_mv: Option<u32>,
+        /// Charge used of this battery, by the device's own count. Starts from zero when the battery is changed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        charge_used_mah: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         uptime_s: Option<u64>,
     },

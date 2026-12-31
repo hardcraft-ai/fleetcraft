@@ -261,7 +261,7 @@ impl Sim {
 }
 
 fn status(device: &str, t: Millis, fw: &str) -> Event {
-    Event::Status { device: device.into(), t, fw: Some(fw.into()), battery_mv: None, uptime_s: None }
+    Event::Status { device: device.into(), t, fw: Some(fw.into()), battery_mv: None, charge_used_mah: None, uptime_s: None }
 }
 
 /// Received power without fading. An invented radio: -60 dBm at 10 m, 30 dB less for ten times the distance.

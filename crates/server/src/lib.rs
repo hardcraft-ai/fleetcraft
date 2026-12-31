@@ -4,11 +4,13 @@
 pub mod app;
 pub mod ask;
 pub mod auth;
+pub mod battery;
 pub mod change;
 pub mod error;
 pub mod ingest;
 pub mod mcp;
 pub mod metrics;
+pub mod next;
 pub mod rest;
 
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};

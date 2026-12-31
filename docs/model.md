@@ -160,6 +160,9 @@ the device and the operator), **forecast** and **limit**.
 | Spends more than it gains | shade, dirt, winter |
 | Battery ends before the next planned visit | on the list for this visit |
 
+Voltage, forecast and the two findings of use exist: see [Batteries](metrics.md#batteries). Charge per event, supply and dark
+days do not yet.
+
 ### Together
 
 - A change of settings shows its effect on both budgets, and on the monthly cost, before it is sent.

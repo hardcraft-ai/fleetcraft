@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use fleetcraft_server::{app::App, auth::*, change, connect, ingest, rest};
+use fleetcraft_server::{app::App, auth::*, battery, change, connect, ingest, rest};
 use std::{sync::Arc, time::Duration};
 
 const HELP: &str = "fleetcraft-server: the FleetCraft core
@@ -59,6 +59,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             if round.is_multiple_of(30) {
                 if let Err(e) = watch.snapshot().await {
                     eprintln!("the model's memory was not stored: {e}");
+                }
+            }
+            if round % 360 == 1 {
+                if let Err(e) = battery::refresh(&watch).await {
+                    eprintln!("the batteries were not computed: {e}");
                 }
             }
         }

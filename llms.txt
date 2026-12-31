@@ -6,7 +6,7 @@ Key points: one organisation per installation; no fee per device; no paid editio
 
 - [The model](docs/model.md): entities, provisioning, installation and documentation of places, connection states, health, data and energy budgets, SIMs and subscriptions, costs and customer billing, maintenance and visits, alarms, campaigns, rights, interfaces
 - [The server](docs/server.md): start, REST interface, MCP for an AI, limits
-- [Metrics and findings](docs/metrics.md): delivery, hubs up, alarm figures, findings with reasons, Prometheus
+- [Metrics, findings and what to do now](docs/metrics.md): one work list by site (`what_now`), battery forecasts, delivery, hubs up, alarm figures, findings with reasons, Prometheus
 - [Research](docs/research.md): papers behind the choices, and what they changed
 - [The simulator](docs/simulator.md): how to run it, results, limits
 - [Working notes](FLEETCRAFT.md): decided, open, order of work

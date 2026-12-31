@@ -8,7 +8,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use tokio::sync::Mutex;
 
 /// What has been changed in the tables since version 1, in order.
-const CHANGES: [&str; 1] = [include_str!("schema2.sql")];
+const CHANGES: [&str; 2] = [include_str!("schema2.sql"), include_str!("schema3.sql")];
 
 /// The clock can be replaced, so that a day of a simulated fleet passes in a moment.
 pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;

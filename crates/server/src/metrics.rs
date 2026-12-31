@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! How the fleet has done: figures for a period, and findings that name what to look at and why.
-use crate::{app::*, auth::*, error::*};
+use crate::{app::*, auth::*, battery, error::*};
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use fleetcraft_model::{Connection, Counts, Day};
 use serde::Deserialize;
@@ -24,7 +24,12 @@ const HUB_UP: f64 = 0.99;
 /// An alarm that was over in this time could have waited.
 const SHORT_MIN: i64 = 10;
 
-fn date(d: Day) -> NaiveDate {
+/// Use of this many times the usual is worth a look. A voltage tells the use so roughly that it needs more.
+fn much(basis: Option<&str>) -> f64 {
+    if basis == Some(battery::COUNTER) { 1.5 } else { 2.5 }
+}
+
+pub(crate) fn date(d: Day) -> NaiveDate {
     DateTime::<Utc>::UNIX_EPOCH.date_naive() + Duration::days(d.into())
 }
 
@@ -73,6 +78,19 @@ pub async fn store(tx: &mut PgConnection, c: &Counts) -> Result<()> {
     .bind(c.hubs.values().map(|v| v.up_ms as i64).collect::<Vec<_>>())
     .bind(c.hubs.values().map(|v| v.down_ms as i64).collect::<Vec<_>>())
     .bind(c.hubs.values().map(|v| i64::from(v.breaks)).collect::<Vec<_>>())
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "insert into battery_day select x.* from unnest($1::text[], $2::date[], $3::float8[], $4::bigint[], $5::float8[])
+             x(id, day, mv_sum, mv_count, used) join device d on d.id = x.id
+         on conflict (device_id, day) do update set mv_sum = battery_day.mv_sum + excluded.mv_sum,
+             mv_count = battery_day.mv_count + excluded.mv_count, used_mah = greatest(battery_day.used_mah, excluded.used_mah)",
+    )
+    .bind(c.batteries.keys().map(|k| k.0.clone()).collect::<Vec<_>>())
+    .bind(c.batteries.keys().map(|k| date(k.1)).collect::<Vec<_>>())
+    .bind(c.batteries.values().map(|v| v.mv_sum).collect::<Vec<_>>())
+    .bind(c.batteries.values().map(|v| i64::from(v.mv_count)).collect::<Vec<_>>())
+    .bind(c.batteries.values().map(|v| v.used_mah).collect::<Vec<_>>())
     .execute(tx)
     .await?;
     Ok(())
@@ -86,7 +104,7 @@ pub struct Period {
     pub days: Option<i64>,
 }
 
-struct Span {
+pub(crate) struct Span {
     now: DateTime<Utc>,
     days: i64,
     before: NaiveDate,
@@ -96,7 +114,7 @@ struct Span {
 }
 
 impl Span {
-    fn new(app: &App, days: Option<i64>, usual: i64) -> Self {
+    pub(crate) fn new(app: &App, days: Option<i64>, usual: i64) -> Self {
         let (now, days) = (app.now(), days.unwrap_or(usual).clamp(1, 366));
         let today = now.date_naive();
         let from = today - Duration::days(days - 1);
@@ -133,7 +151,7 @@ fn part(a: i64, b: i64) -> Option<f64> {
 }
 
 /// To four decimals: more would claim to know more than is known.
-fn round(x: Option<f64>) -> Value {
+pub(crate) fn round(x: Option<f64>) -> Value {
     json!(x.map(|x| (x * 1e4).round() / 1e4))
 }
 
@@ -285,11 +303,11 @@ async fn alarms(app: &App, top: i64, area: Option<i64>, from: DateTime<Utc>, to:
 }
 
 /// The value below which `p` of the sorted values lie.
-fn at(sorted: &[f64], p: f64) -> Option<f64> {
+pub(crate) fn at(sorted: &[f64], p: f64) -> Option<f64> {
     sorted.get(((sorted.len().max(1) - 1) as f64 * p).round() as usize).copied()
 }
 
-fn sorted(values: impl Iterator<Item = f64>) -> Vec<f64> {
+pub(crate) fn sorted(values: impl Iterator<Item = f64>) -> Vec<f64> {
     let mut v: Vec<f64> = values.collect();
     v.sort_by(f64::total_cmp);
     v
@@ -338,6 +356,7 @@ pub async fn fleet(app: &App, c: &Caller, p: Period) -> Result<Value> {
             "share_at_least_99_percent": share(d.iter().filter(|x| **x >= GOOD).count()),
             "share_below_90_percent": share(d.iter().filter(|x| **x < POOR).count()),
         },
+        "batteries": battery::figures(app, c.area, p.area, s.now.date_naive()).await?,
         "hubs": { "counted": f.hubs.len(), "up": round(part(up(|h| h.up), up(|h| h.down))), "breaks": up(|h| h.breaks) },
         "alarms": {
             "raised": now.len(), "raised_before": was.len(), "by_kind": kinds,
@@ -363,7 +382,17 @@ pub struct Search {
 pub async fn findings(app: &App, c: &Caller, p: Search) -> Result<Value> {
     c.need(Role::Viewer)?;
     let s = Span::new(app, p.days, 14);
-    let f = figures(app, c.area, p.area, None, true, &s).await?;
+    let (at, found) = found(app, c, p.area, &s, 30).await?;
+    let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
+    found.iter().for_each(|v| *kinds.entry(v["finding"].as_str().unwrap_or_default().into()).or_default() += 1);
+    let all = found.len();
+    let shown: Vec<Value> = found.into_iter().take(p.limit.unwrap_or(50).clamp(1, 1000)).collect();
+    Ok(json!({ "from": s.from, "days": s.days, "counted_until": at, "count": all, "by_kind": kinds, "findings": shown }))
+}
+
+/// Every finding of the period, the most important first, with the batteries that may end in `ahead` days.
+pub(crate) async fn found(app: &App, c: &Caller, area: Option<i64>, s: &Span, ahead: i64) -> Result<(Option<DateTime<Utc>>, Vec<Value>)> {
+    let f = figures(app, c.area, area, None, true, s).await?;
     let mut found: Vec<(f64, Value)> = Vec::new();
     let mut add = |weight: f64, kind: &str, device: &str, figures: Value, look: &str| {
         found.push((weight, json!({ "finding": kind, "device": device, "figures": figures, "proposal": look })));
@@ -423,18 +452,33 @@ pub async fn findings(app: &App, c: &Caller, p: Search) -> Result<Value> {
         add(0.5 + f64::from(*n) / 1e6, "no_spare_hub", hub, figures, "If this hub stops, these go unknown. Add a hub if they matter.");
     }
     let mut times: BTreeMap<(String, String), usize> = BTreeMap::new();
-    for (kind, object, ..) in alarms(app, c.area, p.area, s.start(), s.now).await? {
+    for (kind, object, ..) in alarms(app, c.area, area, s.start(), s.now).await? {
         *times.entry((kind, object)).or_default() += 1;
     }
     for ((kind, object), n) in times.into_iter().filter(|(k, n)| k.0 == "sensor_offline" && *n >= REPEATS) {
         add(1.5 + n as f64 / 1e6, "alarm_repeats", &object, json!({ "alarm": kind, "times": n }), "Mend the cause once instead of answering each time.");
     }
+    let today = s.now.date_naive();
+    let usual = battery::usual(app).await?;
+    for b in battery::states(app, c.area, area, None).await? {
+        let limit = much(b.basis.as_deref());
+        let more = b.per_day.zip(usual.get(&(b.type_id.clone(), b.counted()))).map(|(p, u)| p / u);
+        let grown = b.per_day.zip(b.per_day_before).map(|(p, was)| p / was);
+        if let Some(days) = b.ends_within(today, ahead) {
+            let look = "Take a new battery along on a trip before the earliest day.";
+            add(3.5 - days.clamp(0, 366) as f64 / 366.0, "battery_ends", &b.id, b.json(today), look);
+        }
+        let mut figures = b.json(today);
+        if let Some(more) = more.filter(|m| *m >= limit) {
+            figures["times_the_usual_of_its_type"] = round(Some(more));
+            add(1.8 + more / 1e4, "uses_more_than_others", &b.id, figures, "Compare its link, settings and version with the others; look for moisture.");
+        } else if let Some(grown) = grown.filter(|g| *g >= limit) {
+            figures["times_its_own_use_before"] = round(Some(grown));
+            add(1.7 + grown / 1e4, "uses_more_than_before", &b.id, figures, "What changed: version, settings, hub, or the weather?");
+        }
+    }
     found.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
-    found.iter().for_each(|(_, v)| *kinds.entry(v["finding"].as_str().unwrap_or_default().into()).or_default() += 1);
-    let all = found.len();
-    let shown: Vec<Value> = found.into_iter().take(p.limit.unwrap_or(50).clamp(1, 1000)).map(|x| x.1).collect();
-    Ok(json!({ "from": s.from, "days": s.days, "counted_until": f.at, "count": all, "by_kind": kinds, "findings": shown }))
+    Ok((f.at, found.into_iter().map(|x| x.1).collect()))
 }
 
 /// One device over the period, and day by day.
@@ -474,6 +518,18 @@ pub async fn device(app: &App, c: &Caller, id: &str, days: Option<i64>) -> Resul
         let row = |(day, up, down, breaks): (NaiveDate, i64, i64, i64)| json!({ "day": day, "up": round(part(up, down)), "breaks": breaks });
         answer["hub"]["by_day"] = rows.into_iter().map(row).collect();
     }
+    if let Some(b) = battery::states(app, c.area, None, Some(id)).await?.first() {
+        answer["battery"] = b.json(s.now.date_naive());
+        let rows: Vec<(NaiveDate, Option<f64>, Option<f64>)> = sqlx::query_as(
+            "select day, mv_sum / nullif(mv_count, 0), used_mah from battery_day where device_id = $1 and day >= $2 order by day",
+        )
+        .bind(id)
+        .bind(s.from)
+        .fetch_all(&app.db)
+        .await?;
+        answer["battery"]["by_day"] =
+            rows.into_iter().map(|(day, mv, used)| json!({ "day": day, "mv": mv.map(f64::round), "charge_used_mah": used })).collect();
+    }
     let times: Vec<(String, i64)> = sqlx::query_as(
         "select kind, count(*) from alarm where object = $1 and kind <> 'site_offline' and raised >= $2 group by kind",
     )
@@ -504,6 +560,8 @@ pub async fn prometheus(app: &App, c: &Caller) -> Result<String> {
         ("listening_ratio_7d", "Share of transmissions that somebody listened for, 7 days.", &week["sensors"]["somebody_listening"]),
         ("hub_up_ratio_7d", "Share of time that hubs were up, 7 days.", &week["hubs"]["up"]),
         ("alarms_raised_7d", "Alarms raised in 7 days.", &week["alarms"]["raised"]),
+        ("batteries_not_known", "Batteries whose end cannot be told.", &week["batteries"]["not_known"]),
+        ("batteries_ending_30d", "Batteries that may end in 30 days.", &week["batteries"]["may_end_in_30_days"]),
         ("newest_event_age_seconds", "Time since anything arrived.", &seconds),
     ] {
         // What is not known is left out, not given as zero.

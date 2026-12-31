@@ -256,6 +256,11 @@ impl Fleet {
                 Ok(())
             }
             Event::Measurement { device, .. } | Event::Status { device, .. } | Event::Reply { device, .. } => {
+                if let Event::Status { t, battery_mv, charge_used_mah, .. } = event {
+                    if self.hubs.contains_key(device) || self.sensors.contains_key(device) {
+                        self.counts.battery(device, *t, *battery_mv, *charge_used_mah);
+                    }
+                }
                 if self.hubs.contains_key(device) {
                     self.hub_alive(device, now);
                     Ok(())

@@ -2,6 +2,7 @@
 //! Everything that changes something. Each change checks the role and the area, and leaves a line in the audit log.
 use crate::{app::*, auth::*, error::*};
 use chrono::{DateTime, Utc};
+use fleetcraft_model::battery::Battery;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -76,26 +77,57 @@ pub struct NewType {
     #[serde(default)]
     pub sensor: bool,
     pub interval_s: i32,
+    pub battery: Option<Battery>,
+}
+
+fn checked(b: &Option<Battery>) -> Result<Option<Value>> {
+    match b.as_ref().and_then(Battery::fault) {
+        Some(fault) => Err(Error::bad(fault)),
+        None => Ok(b.as_ref().map(|b| json!(b))),
+    }
+}
+
+async fn whole(tx: &mut sqlx::PgConnection, c: &Caller) -> Result<()> {
+    let whole: bool = sqlx::query_scalar("select parent_id is null from area where id = $1").bind(c.area).fetch_one(tx).await?;
+    whole.then_some(()).ok_or_else(|| Error::forbidden("device types are common to all: this needs a token for the whole organisation"))
+}
+
+/// Tells what battery the devices of a type have, or with null that they have none. What was learned of the old one is forgotten.
+pub async fn battery(app: &App, c: &Caller, id: &str, b: Option<Battery>) -> Result<Value> {
+    c.need(Role::Maintainer)?;
+    let new = checked(&b)?;
+    let mut tx = app.db.begin().await?;
+    whole(&mut tx, c).await?;
+    let was: Option<Option<Value>> =
+        sqlx::query_scalar("select battery from device_type where id = $1 for update").bind(id).fetch_optional(&mut *tx).await?;
+    let was = was.ok_or_else(|| Error::not_found("device type"))?;
+    if was != new {
+        sqlx::query("update device_type set battery = $2, learned = null where id = $1").bind(id).bind(&new).execute(&mut *tx).await?;
+        sqlx::query("delete from battery_run where type_id = $1").bind(id).execute(&mut *tx).await?;
+        sqlx::query("delete from battery where device_id in (select id from device where type_id = $1)").bind(id).execute(&mut *tx).await?;
+        let object = format!("device type {id}");
+        app.audit(&mut tx, Change { who: &c.name, action: "changed", object, area: c.area, before: was, after: new.clone() }).await?;
+    }
+    tx.commit().await?;
+    Ok(json!({ "id": id, "battery": new }))
 }
 
 /// Types are common to all areas, so adding one needs the whole organisation.
 pub async fn device_type(app: &App, c: &Caller, t: NewType) -> Result<Value> {
     c.need(Role::Maintainer)?;
     let mut tx = app.db.begin().await?;
-    let whole: bool =
-        sqlx::query_scalar("select parent_id is null from area where id = $1").bind(c.area).fetch_one(&mut *tx).await?;
-    if !whole {
-        return Err(Error::forbidden("device types are common to all: this needs a token for the whole organisation"));
-    }
-    sqlx::query("insert into device_type (id, name, hub, sensor, interval_s) values ($1, $2, $3, $4, $5)")
+    whole(&mut tx, c).await?;
+    let battery = checked(&t.battery)?;
+    sqlx::query("insert into device_type (id, name, hub, sensor, interval_s, battery) values ($1, $2, $3, $4, $5, $6)")
         .bind(&t.id)
         .bind(&t.name)
         .bind(t.hub)
         .bind(t.sensor)
         .bind(t.interval_s)
+        .bind(&battery)
         .execute(&mut *tx)
         .await?;
-    let made = json!({ "id": t.id, "name": t.name, "hub": t.hub, "sensor": t.sensor, "interval_s": t.interval_s });
+    let made = json!({ "id": t.id, "name": t.name, "hub": t.hub, "sensor": t.sensor, "interval_s": t.interval_s, "battery": battery });
     app.audit(&mut tx, added(c, "added", format!("device type {}", t.id), c.area, made.clone())).await?;
     tx.commit().await?;
     Ok(made)
