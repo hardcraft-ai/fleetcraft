@@ -40,9 +40,35 @@ death is noticed only after hours. Until then the sensor is shown as *late*.
 10 080 sensors and 504 hubs for a day with 10 % of losses in runs of three, checked every minute: 5.6 million receptions and
 other events in 8 seconds on an Apple silicon Mac, on one core. That is the model alone, without a database or a network.
 
+## Against a real network
+
+December 2026 in one house: 7 mains-powered nodes on 2.4 GHz (nRF24) that send a numbered frame every 10 seconds, 5 receivers, 1.6
+million frames. The numbers tell what was lost.
+
+- **Five of the nodes** lost 2 to 4 % when all receivers are counted together, in runs of 1.0 to 1.1 on average.
+- **The two poor ones** lost 11 and 12 %, in runs of 1.1 and 1.4. The times when they were searching for the network are not in these figures.
+- **A single receiver** loses much more, up to 94 % of a node it hears badly, and in runs of up to 18 on average.
+- **Long runs are more common than the simulator makes them.** Of runs of four or more there were 2 to 10 times as many as Gilbert's model
+  gives with the same mean. So `--burst 1.5` is closer to this network than 3 or 6, but it makes the tail too short.
+
+The same frames through the rules:
+
+| Rule | Sensor alarms in the month | of these for a silence under 2 min |
+|---|---|---|
+| each node by its own silence, 4 intervals | 4788 | 4568 |
+| first version, losses taken as independent | 53 | 23 |
+| present, usual gaps learned | 32 | 5 |
+
+There were 50 silences of more than 10 minutes. The present rule raised a sensor alarm in 11. In the other 39 no receiver that
+usually hears the node was listening, and the alarm was for the receiver or the site. 26 of the 32 came from one node that kept losing
+the network. The receivers' own heartbeats were not recorded; a receiver was taken to listen when it had heard anything in the minute.
+
+The program for this is [replay.rs](../crates/model/examples/replay.rs). It takes recorded events, so anybody can try the
+rules on their own network before trusting them.
+
 ## What it does not show
 
-- The radio is invented. How long the runs of losses are in a real network has to be measured there.
+- The radio is invented, and only one real network has been compared, on one kind of radio.
 - With three hubs and separate runs on each link, wrong alarms stay above the aim: when the best hub is down, the gaps
   of the remaining links are not known yet.
 - Updates have no campaign yet, sleeping devices no commands, and there are no budgets.
