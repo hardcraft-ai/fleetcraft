@@ -27,6 +27,52 @@ fn beats(f: &mut Fleet, hubs: &[&str], from: Millis, to: Millis) {
     }
 }
 
+/// A day of transmissions every ten minutes from minute 0, except those that `lost` picks by number. Ends at minute 1440.
+fn day(f: &mut Fleet, sensor: &str, lost: impl Fn(u64) -> bool) {
+    for m in 0..=1440 {
+        f.apply(&beat("h", m * MIN), m * MIN).unwrap();
+        if m % 10 == 0 && !lost(m / 10) {
+            f.apply(&heard(sensor, "h", m * MIN), m * MIN).unwrap();
+        }
+    }
+}
+
+/// Minutes of silence before the sensor is called offline.
+fn patience(f: &mut Fleet, sensor: &str) -> u64 {
+    (1..2000)
+        .find(|m| {
+            f.apply(&beat("h", (1440 + m) * MIN), (1440 + m) * MIN).unwrap();
+            f.connection(sensor, (1440 + m) * MIN) == Some(Offline)
+        })
+        .unwrap()
+}
+
+#[test]
+fn sensor_that_often_falls_silent_is_given_more_time() {
+    let mut steady = fleet(&["h"], &["s"]);
+    day(&mut steady, "s", |_| false);
+    let mut patchy = fleet(&["h"], &["s"]);
+    day(&mut patchy, "s", |n| n % 24 > 18);
+    let (steady, patchy) = (patience(&mut steady, "s"), patience(&mut patchy, "s"));
+    assert!((41..=90).contains(&steady), "{steady} min");
+    assert!((120..=600).contains(&patchy), "{patchy} min");
+}
+
+#[test]
+fn new_sensor_is_judged_by_what_is_usual_in_the_fleet() {
+    let alone = {
+        let mut f = fleet(&["h"], &["new"]);
+        day(&mut f, "new", |n| n < 144);
+        patience(&mut f, "new")
+    };
+    let mut f = fleet(&["h"], &["new", "s"]);
+    // The old one loses a transmission now and then, but never two in a row.
+    day(&mut f, "s", |n| n % 10 == 5);
+    f.apply(&heard("new", "h", 1440 * MIN), 1440 * MIN).unwrap();
+    let among_others = patience(&mut f, "new");
+    assert!(among_others < alone, "{among_others} min, alone {alone} min");
+}
+
 #[test]
 fn never_heard_is_waiting() {
     let f = fleet(&["h"], &["s"]);
@@ -39,14 +85,14 @@ fn never_heard_is_waiting() {
 #[test]
 fn silent_sensor_goes_late_then_offline_when_its_hub_listens() {
     let mut f = fleet(&["h"], &["s"]);
-    f.apply(&heard("s", "h", 0), 0).unwrap();
-    beats(&mut f, &["h"], 0, 19);
-    assert_eq!(f.connection("s", 19 * MIN), Some(Online));
-    beats(&mut f, &["h"], 20, 40);
-    assert_eq!(f.connection("s", 40 * MIN), Some(Late));
-    beats(&mut f, &["h"], 41, 41);
-    assert_eq!(f.connection("s", 41 * MIN), Some(Offline));
-    assert_eq!(f.alarms(41 * MIN), [Alarm::SensorOffline { sensor: "s".into() }]);
+    day(&mut f, "s", |_| false);
+    beats(&mut f, &["h"], 1441, 1459);
+    assert_eq!(f.connection("s", 1459 * MIN), Some(Online));
+    beats(&mut f, &["h"], 1460, 1480);
+    assert_eq!(f.connection("s", 1480 * MIN), Some(Late));
+    beats(&mut f, &["h"], 1481, 1530);
+    assert_eq!(f.connection("s", 1530 * MIN), Some(Offline));
+    assert_eq!(f.alarms(1530 * MIN), [Alarm::SensorOffline { sensor: "s".into() }]);
 }
 
 #[test]
@@ -78,12 +124,11 @@ fn fast_sensor_does_not_go_offline_before_its_hub_does() {
 #[test]
 fn hub_that_returns_must_listen_before_a_sensor_is_blamed() {
     let mut f = fleet(&["h"], &["s"]);
-    f.apply(&heard("s", "h", 0), 0).unwrap();
-    beats(&mut f, &["h"], 0, 1);
-    beats(&mut f, &["h"], 300, 340);
-    assert_eq!(f.connection("s", 340 * MIN), Some(Late));
-    beats(&mut f, &["h"], 341, 341);
-    assert_eq!(f.connection("s", 341 * MIN), Some(Offline));
+    day(&mut f, "s", |_| false);
+    beats(&mut f, &["h"], 2000, 2040);
+    assert_eq!(f.connection("s", 2040 * MIN), Some(Late));
+    beats(&mut f, &["h"], 2041, 2090);
+    assert_eq!(f.connection("s", 2090 * MIN), Some(Offline));
 }
 
 #[test]

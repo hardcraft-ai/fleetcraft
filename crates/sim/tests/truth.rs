@@ -98,3 +98,14 @@ fn everything_is_online_after_the_breaks() {
     }
     assert_eq!(fleet.count(Connection::Online, 6 * HOUR), 9 + 120);
 }
+
+#[test]
+fn losses_in_runs_do_not_flood_with_wrong_alarms() {
+    let mut wrong = 0;
+    for seed in 1..=5 {
+        let config = Config { hubs_per_site: 1, loss: 0.1, burst: 3.0, seed, ..Config::default() };
+        wrong += alarms(&mut Sim::new(config, vec![]), 24).keys().filter(|a| matches!(a, Alarm::SensorOffline { .. })).count();
+    }
+    // 600 sensors for a day. Judged as if the losses were independent, more than half of them were called offline.
+    assert!(wrong <= 10, "{wrong}");
+}

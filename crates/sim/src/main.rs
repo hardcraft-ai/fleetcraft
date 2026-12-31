@@ -12,6 +12,8 @@ const HELP: &str = "fleetcraft-sim: a simulated fleet with faults
   --interval MIN   reporting interval of a sensor (10)
   --hours N        length of the run, at least 24 with faults (24)
   --loss PERCENT   transmissions lost on each link (2)
+  --burst N        mean length of a run of losses, in transmissions (1: independent)
+  --shared         a loss hits all links of the sensor at once
   --seed N         same seed, same run (1)
   --no-faults      nothing breaks
   --events         print the events as JSON lines, in order of arrival, and nothing else
@@ -37,6 +39,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             "--interval" => config.sensor_interval = value()?.parse::<u64>()? * MINUTE,
             "--hours" => hours = value()?.parse()?,
             "--loss" => config.loss = value()?.parse::<f64>()? / 100.0,
+            "--burst" => config.burst = value()?.parse()?,
+            "--shared" => config.shared = true,
             "--seed" => config.seed = value()?.parse()?,
             "--no-faults" => faulty = false,
             "--events" => events = true,
@@ -52,6 +56,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     if !(0.0..1.0).contains(&config.loss) {
         return Err("loss must be from 0 to below 100".into());
+    }
+    if !(config.burst >= 1.0 && config.loss / (config.burst * (1.0 - config.loss)) <= 1.0) {
+        return Err("burst must be at least 1".into());
     }
     if faulty && hours < 24 {
         return Err("the faults need at least 24 hours, or use --no-faults".into());
@@ -119,6 +126,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     println!("  events received                      {received}");
     println!("  sensors that died                    {}, of which found {found}", dead.len());
     println!("  sensors called offline but alive     {wrong}");
+    let mut delays: Vec<Millis> = dead.iter().filter_map(|(d, t)| first_alarm.get(*d).map(|a| a.saturating_sub(*t) / MINUTE)).collect();
+    delays.sort_unstable();
+    if let Some(longest) = delays.last() {
+        println!("  minutes from death to alarm          {} (median), {longest} (longest)", delays[delays.len() / 2]);
+    }
     println!("  alarms raised                        {raised}");
     println!("  alarms if each device were judged by its own silence alone: {}", simple.alarms);
     Ok(())

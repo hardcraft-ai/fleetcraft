@@ -97,10 +97,16 @@ makes a new place on the spot.
 | unknown | the hubs that hear the sensor are silent themselves |
 
 Silence of a sensor is proven when a hub has listened without a break for more than 4 intervals, and a living sensor would
-have stayed unheard for so long with a probability of less than 1 in 10 000. The probability comes from the share of
-the sensor's transmissions that each hub has heard before, less the uncertainty of that share. So a hub that hears every
-message proves it in 4 intervals, one that hears half needs many more, and one that heard the sensor once proves nothing.
-A hub that has been away starts its listening from the beginning.
+have stayed unheard for so long with a probability of less than 1 in 10 000. The probability is reckoned in two ways, and
+the more forgiving one counts:
+
+- from the share of the sensor's transmissions that each hub has heard before, less the uncertainty of that share. A hub
+  that hears every message proves the silence soon, one that hears half needs many more, and one that heard the sensor
+  once proves nothing.
+- from the gaps the sensor has had before: how often one starts, and how often it goes on. Losses come in runs, so a sensor
+  that is often unheard for two hours is not dead after two hours. A new sensor borrows the figures of the fleet.
+
+A hub that has been away starts its listening from the beginning. The reasons are in [research.md](research.md).
 
 Alarms follow: a silent hub is one alarm, a site whose every hub is silent is one alarm, and an unknown sensor is none. The
 factors are defaults of the device type and can be changed. This part is implemented in [crates/model](../crates/model) and

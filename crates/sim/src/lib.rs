@@ -4,7 +4,7 @@
 
 use fleetcraft_model::{Event, Factors, Fleet, Millis};
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BTreeMap, BinaryHeap};
 
 pub const SECOND: Millis = 1000;
 pub const MINUTE: Millis = 60 * SECOND;
@@ -21,12 +21,16 @@ pub struct Config {
     pub sensor_interval: Millis,
     /// Share of transmissions lost on each link for no visible reason, 0..1.
     pub loss: f64,
+    /// Mean length of a run of losses, in transmissions. At 1 each loss is independent of the others.
+    pub burst: f64,
+    /// Losses hit all links of a sensor at once, as when something is parked in front of it.
+    pub shared: bool,
     pub seed: u64,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { sites: 3, hubs_per_site: 3, sensors_per_site: 40, sensor_interval: 10 * MINUTE, loss: 0.02, seed: 1 }
+        Self { sites: 3, hubs_per_site: 3, sensors_per_site: 40, sensor_interval: 10 * MINUTE, loss: 0.02, burst: 1.0, shared: false, seed: 1 }
     }
 }
 
@@ -76,6 +80,8 @@ pub struct Sim {
     queue: BinaryHeap<Reverse<(Millis, Action)>>,
     /// Events held in the hubs of a site whose uplink is down.
     held: Vec<Vec<Event>>,
+    /// Links that are losing everything just now, by sensor and hub.
+    bad: BTreeMap<(usize, usize), bool>,
     rng: Rng,
 }
 
@@ -108,7 +114,7 @@ impl Sim {
         (0..hubs.len()).for_each(|h| queue.push(Reverse((rng.below(HUB_INTERVAL), Action::Beat(h)))));
         (0..sensors.len()).for_each(|s| queue.push(Reverse((rng.below(config.sensor_interval), Action::Send(s)))));
         let held = vec![Vec::new(); config.sites];
-        Self { config, faults, hubs, sensors, queue, held, rng }
+        Self { config, faults, hubs, sensors, queue, held, bad: BTreeMap::new(), rng }
     }
 
     /// A fleet with these devices registered and nothing heard yet.
@@ -178,12 +184,13 @@ impl Sim {
 
         let site = self.sensors[s].site;
         let mut any = false;
+        let all_lost = self.config.shared && self.lost(s, 0);
         for h in 0..self.hubs.len() {
             if self.hubs[h].site != site {
                 continue;
             }
             let rssi = rssi_at(self.hubs[h].pos, self.sensors[s].pos) + 3.0 * self.rng.normal();
-            let lost = self.rng.unit() < self.config.loss;
+            let lost = if self.config.shared { all_lost } else { self.lost(s, h) };
             if lost || rssi < SENSITIVITY_DBM || !self.powered(h, t) {
                 continue;
             }
@@ -202,6 +209,18 @@ impl Sim {
             let event = status(&sensor.id, t, if sensor.updated { "2" } else { "1" });
             self.deliver(site, t, event, out);
         }
+    }
+
+    /// Whether this transmission is lost on the link. A link is good or bad and changes between them (Gilbert's model).
+    fn lost(&mut self, s: usize, h: usize) -> bool {
+        let Config { loss, burst, .. } = self.config;
+        if burst <= 1.0 {
+            return self.rng.unit() < loss;
+        }
+        let draw = self.rng.unit();
+        let bad = self.bad.entry((s, h)).or_insert(false);
+        *bad = if *bad { draw >= 1.0 / burst } else { draw < loss / (burst * (1.0 - loss)) };
+        *bad
     }
 
     fn deliver(&mut self, site: usize, t: Millis, event: Event, out: &mut Vec<Arrival>) {

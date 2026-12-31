@@ -11,6 +11,12 @@ const REGULAR_SHARE: f32 = 0.5;
 const CHANCE: f32 = 1e-4;
 /// No link is trusted more than this, however well it has worked.
 const BEST_SHARE: f32 = 0.95;
+/// A single gap teaches at most this many transmissions: a sensor that lay in a drawer for a month is not used to it.
+const LONGEST_GAP: u32 = 24;
+/// How many transmissions of its own a sensor needs before they weigh as much as what the rest of the fleet does.
+const FLEET_WEIGHT: f32 = 10.0;
+/// Gaps fade from memory over about this many transmissions.
+const GAP_MEMORY: f32 = 2000.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -89,6 +95,51 @@ struct Sensor {
     /// Transmissions heard by anyone.
     heard: u32,
     receptions: BTreeMap<String, Reception>,
+    #[serde(default)]
+    gaps: Gaps,
+}
+
+/// How a living sensor falls silent. Losses come in runs, so they are not independent of each other.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+struct Gaps {
+    transmissions: f32,
+    /// Transmissions that no hub heard, although the best one was listening.
+    missed: f32,
+    /// Unbroken runs of those.
+    runs: f32,
+}
+
+impl Gaps {
+    fn add(&mut self, missed: u32, memory: f32) {
+        let keep = 1.0 - 1.0 / memory;
+        let missed = missed.min(LONGEST_GAP) as f32;
+        self.transmissions = self.transmissions * keep + 1.0 + missed;
+        self.missed = self.missed * keep + missed;
+        self.runs = self.runs * keep + f32::from(missed > 0.0);
+    }
+
+    /// Probability that a transmission starts a gap, and that a gap goes on by one more. Weighted with `prior`.
+    fn odds(&self, prior: (f32, f32), weight: f32) -> (f32, f32) {
+        let starts = (self.runs + prior.0 * weight) / (self.transmissions - self.missed + self.runs + weight);
+        let goes_on = (self.missed - self.runs + prior.1 * weight) / (self.missed + weight);
+        (starts.min(1.0), goes_on)
+    }
+
+    /// Logarithm of the probability that a living sensor has a gap of at least `missed` transmissions. How often a gap goes on
+    /// is known only from the gaps seen (a beta distribution), so little history makes long gaps more believable.
+    fn chance(&self, missed: u32, prior: (f32, f32), weight: f32) -> f32 {
+        let (starts, _) = self.odds(prior, weight);
+        let went_on = self.missed - self.runs + prior.1 * weight;
+        let all = self.missed + weight;
+        let mut chance = starts.ln();
+        for n in 0..missed.saturating_sub(1) {
+            if chance <= CHANCE.ln() {
+                break;
+            }
+            chance += ((went_on + n as f32) / (all + n as f32)).ln();
+        }
+        chance
+    }
 }
 
 /// What somebody should be told. Consequences are counted, not listed as alarms of their own.
@@ -120,6 +171,9 @@ pub struct Fleet {
     started: Millis,
     hubs: BTreeMap<String, Hub>,
     sensors: BTreeMap<String, Sensor>,
+    /// Of all sensors together, for those that have little history of their own.
+    #[serde(default)]
+    gaps: Gaps,
 }
 
 impl Fleet {
@@ -141,7 +195,7 @@ impl Fleet {
 
     /// Registers a sensor that reports at least every `interval`, or changes a registered one. What is known of it stays.
     pub fn add_sensor(&mut self, id: &str, site: &str, interval: Millis) {
-        let new = Sensor { site: String::new(), interval, last: None, heard: 0, receptions: BTreeMap::new() };
+        let new = Sensor { site: String::new(), interval, last: None, heard: 0, receptions: BTreeMap::new(), gaps: Gaps::default() };
         let sensor = self.sensors.entry(id.into()).or_insert(new);
         sensor.site = site.into();
         sensor.interval = interval;
@@ -202,7 +256,14 @@ impl Fleet {
         if s.last.is_none_or(|last| t > last) {
             if let Some(last) = s.last {
                 // The interval tells how many transmissions nobody heard. A longer gap is the sensor's own silence.
-                let sent = ((t - last + s.interval / 2) / s.interval.max(1)).clamp(1, self.factors.offline.into()) as u32;
+                let all_sent = ((t - last + s.interval / 2) / s.interval.max(1)).max(1);
+                let sent = all_sent.min(self.factors.offline.into()) as u32;
+                let best = s.receptions.iter().max_by(|a, b| a.1.share.total_cmp(&b.1.share)).and_then(|(id, _)| self.hubs.get(id));
+                if best.is_some_and(|h| h.since <= last && self.hub_state(h, now) == Connection::Online) {
+                    let missed = (all_sent - 1).min(LONGEST_GAP.into()) as u32;
+                    s.gaps.add(missed, GAP_MEMORY);
+                    self.gaps.add(missed, GAP_MEMORY * self.sensors.len().max(1) as f32);
+                }
                 for (id, r) in &mut s.receptions {
                     let listened = self.hubs.get(id).is_some_and(|h| h.since <= last && self.hub_state(h, now) == Connection::Online);
                     if listened {
@@ -264,7 +325,10 @@ impl Fleet {
                 all_offline &= state == Connection::Offline;
             }
         }
-        if longest > u64::from(self.factors.offline) * sensor.interval && chance <= CHANCE.ln() {
+        // The same from the gaps this sensor has had before. The more probable of the two explanations counts.
+        let enough = longest > u64::from(self.factors.offline) * sensor.interval && chance <= CHANCE.ln();
+        let missed = (longest / sensor.interval.max(1)).min(10_000) as u32;
+        if enough && sensor.gaps.chance(missed, self.gaps.odds((0.05, 0.5), 1.0), FLEET_WEIGHT) <= CHANCE.ln() {
             Connection::Offline
         } else if all_offline {
             Connection::Unknown
