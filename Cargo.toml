@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [workspace]
 resolver = "2"
-members = ["crates/model", "crates/sim"]
+members = ["crates/model", "crates/sim", "crates/server"]
 
 [workspace.package]
 version = "0.1.0"

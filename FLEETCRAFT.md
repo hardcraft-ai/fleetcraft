@@ -6,11 +6,11 @@
 - The user's AI installs it, looks after it and answers questions about the fleet.
 - One organisation, one installation. No shared multi-tenant database.
 - The model comes before the code: [docs/model.md](docs/model.md).
-- Core in Rust.
+- Core in Rust, data in PostgreSQL.
 
 ## Proposed, not decided
 
-- PostgreSQL for the data, an MQTT broker for the messages, OpenID Connect for sign-in.
+- An MQTT broker for the messages, OpenID Connect for sign-in.
 - An existing open update server as the engine of campaigns, if it proves itself in a trial. Otherwise our own.
 
 ## Order of work
@@ -18,7 +18,8 @@
 1. Model reviewed.
 2. *First version done:* a simulator of a fleet (hubs, sensors, breaks, a bad update) and the connection states, *unknown* included. The states
    are the hardest part to get right and the simulator tests everything after it.
-3. Core: areas, places, devices, reception, rights, audit log, REST and MCP.
+3. *First version done:* core: areas, places, devices, reception, rights, audit log, alarms, REST and MCP. Still to do:
+   OpenAPI description, sign-in for people, the first real adapter.
 4. Hub and device pages.
 5. Alarms: cause first, acknowledging, routing.
 6. Provisioning, then installing and visits with a phone: location, floor plan, photos, tasks.

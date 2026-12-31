@@ -6,7 +6,8 @@ Fleet management for hubs, sensors and their SIMs: what devices there are, where
 who may do what. For anyone with more devices than fit in one head, from one field of sensors to many sites.
 
 > **Status:** started 31 December 2026, plan stage. The [model](docs/model.md) is a draft. A
-> [simulator](docs/simulator.md) and the connection states run; **there is no server and no pages yet.**
+> [simulator](docs/simulator.md) and the first [server](docs/server.md) run: devices, places, rights, alarms and an audit
+> log over REST and MCP. **There are no pages, no sign-in for people and no adapters yet, and no real fleet has used it.**
 
 ## The idea
 
@@ -40,6 +41,7 @@ who may do what. For anyone with more devices than fit in one head, from one fie
 ## Read more
 
 - [The model](docs/model.md): devices, places, provisioning and installation, data and energy budgets, SIMs, billing, health, alarms, updates, maintenance, rights, interfaces.
+- [The server](docs/server.md): starting it, the interface, connecting an AI.
 - [The simulator](docs/simulator.md): a fleet that breaks on purpose, and what the model makes of it.
 - [Working notes](FLEETCRAFT.md): what is decided, what is open, what comes first.
 - [llms.txt](llms.txt): the same in short, for AI assistants.

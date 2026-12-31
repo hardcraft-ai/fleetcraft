@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "fleetcraft-server"
+description = "The FleetCraft core: areas, places, devices, rights, alarms and an audit log in PostgreSQL, over REST and MCP"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+fleetcraft-model = { path = "../model" }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "query", "json"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
+getrandom = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-native-roots", "postgres", "json", "chrono"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
+
+[dev-dependencies]
+fleetcraft-sim = { path = "../sim" }
+tower = { version = "0.5", features = ["util"] }

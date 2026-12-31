@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 use crate::{Event, Millis};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Transmissions that a hub's share of what it hears is averaged over.
@@ -12,7 +12,7 @@ const CHANCE: f32 = 1e-4;
 /// No link is trusted more than this, however well it has worked.
 const BEST_SHARE: f32 = 0.95;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Connection {
     /// Registered but never heard.
@@ -25,7 +25,7 @@ pub enum Connection {
 }
 
 /// Limits as multiples of the device's own reporting interval.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Factors {
     pub late: u32,
     pub offline: u32,
@@ -38,7 +38,7 @@ impl Default for Factors {
 }
 
 /// How one hub hears one sensor.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Reception {
     /// Moving share of the sensor's transmissions that this hub heard while it was listening, 0..=1.
     pub share: f32,
@@ -71,7 +71,7 @@ impl Reception {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 struct Hub {
     site: String,
     interval: Millis,
@@ -81,7 +81,7 @@ struct Hub {
     since: Millis,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 struct Sensor {
     site: String,
     interval: Millis,
@@ -112,9 +112,12 @@ impl std::fmt::Display for UnknownDevice {
 
 impl std::error::Error for UnknownDevice {}
 
-#[derive(Clone, Debug, Default)]
+/// Can be stored and read back, so that a restart does not forget what is normal for each link.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Fleet {
     factors: Factors,
+    /// Since when this server has listened. Before that the silence was its own.
+    started: Millis,
     hubs: BTreeMap<String, Hub>,
     sensors: BTreeMap<String, Sensor>,
 }
@@ -124,14 +127,36 @@ impl Fleet {
         Self { factors, ..Self::default() }
     }
 
-    /// Registers a hub that reports at least every `interval`.
-    pub fn add_hub(&mut self, id: &str, site: &str, interval: Millis) {
-        self.hubs.insert(id.into(), Hub { site: site.into(), interval, seen: None, since: 0 });
+    /// Tells that the server starts to listen now. Hubs are given time to report before they are called silent.
+    pub fn start(&mut self, now: Millis) {
+        self.started = now;
     }
 
-    /// Registers a sensor that reports at least every `interval`.
+    /// Registers a hub that reports at least every `interval`, or changes a registered one. What is known of it stays.
+    pub fn add_hub(&mut self, id: &str, site: &str, interval: Millis) {
+        let hub = self.hubs.entry(id.into()).or_insert(Hub { site: String::new(), interval, seen: None, since: 0 });
+        hub.site = site.into();
+        hub.interval = interval;
+    }
+
+    /// Registers a sensor that reports at least every `interval`, or changes a registered one. What is known of it stays.
     pub fn add_sensor(&mut self, id: &str, site: &str, interval: Millis) {
-        self.sensors.insert(id.into(), Sensor { site: site.into(), interval, last: None, heard: 0, receptions: BTreeMap::new() });
+        let new = Sensor { site: String::new(), interval, last: None, heard: 0, receptions: BTreeMap::new() };
+        let sensor = self.sensors.entry(id.into()).or_insert(new);
+        sensor.site = site.into();
+        sensor.interval = interval;
+    }
+
+    /// Forgets the hubs and the sensors that `hub` and `sensor` do not keep.
+    pub fn retain(&mut self, hub: impl Fn(&str) -> bool, sensor: impl Fn(&str) -> bool) {
+        self.hubs.retain(|id, _| hub(id));
+        self.sensors.retain(|id, _| sensor(id));
+        self.sensors.values_mut().for_each(|s| s.receptions.retain(|id, _| hub(id)));
+    }
+
+    /// When the device was last heard: for a hub the arrival of its newest message, for a sensor the time of sending.
+    pub fn last_heard(&self, id: &str) -> Option<Millis> {
+        self.hubs.get(id).and_then(|h| h.seen).max(self.sensors.get(id).and_then(|s| s.last))
     }
 
     /// Takes in one event that arrived at `now`. Events may arrive late and out of order.
@@ -207,7 +232,7 @@ impl Fleet {
 
     fn hub_state(&self, hub: &Hub, now: Millis) -> Connection {
         let Some(seen) = hub.seen else { return Connection::Waiting };
-        let age = now.saturating_sub(seen);
+        let age = now.saturating_sub(seen.max(self.started));
         if age < u64::from(self.factors.late) * hub.interval {
             Connection::Online
         } else if age <= u64::from(self.factors.offline) * hub.interval {
@@ -278,6 +303,13 @@ impl Fleet {
             hubs.next() == Some(hub) && hubs.next().is_none()
         };
         self.sensors.iter().filter(|(_, s)| only(s)).map(|(id, _)| id.as_str()).collect()
+    }
+
+    /// Hubs, then sensors, that are in this state.
+    pub fn in_state(&self, state: Connection, now: Millis) -> impl Iterator<Item = &str> {
+        let hubs = self.hubs.iter().filter(move |(_, h)| self.hub_state(h, now) == state).map(|(id, _)| id.as_str());
+        let sensors = self.sensors.iter().filter(move |(_, s)| self.sensor_state(s, now) == state);
+        hubs.chain(sensors.map(|(id, _)| id.as_str()))
     }
 
     /// Number of devices in each state.

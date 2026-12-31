@@ -8,6 +8,17 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: fleetcraft
+          POSTGRES_DB: fleetcraft_test
+          POSTGRES_PASSWORD: only-for-this-run
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U fleetcraft -d fleetcraft_test" --health-interval 2s --health-retries 20
+    env:
+      FLEETCRAFT_TEST_DB: postgresql://fleetcraft:only-for-this-run@localhost/fleetcraft_test
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable

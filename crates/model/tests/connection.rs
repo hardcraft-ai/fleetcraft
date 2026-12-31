@@ -149,3 +149,28 @@ fn unregistered_devices_are_refused() {
     assert!(f.apply(&heard("s", "x", 0), 0).is_err());
     assert!(f.apply(&beat("x", 0), 0).is_err());
 }
+
+#[test]
+fn restart_of_the_server_blames_nobody_and_forgets_nothing() {
+    let mut f = fleet(&["a", "b"], &["s"]);
+    beats(&mut f, &["a", "b"], 0, 60);
+    (0..=6).for_each(|i| f.apply(&heard("s", "a", i * 10 * MIN), 60 * MIN).unwrap());
+    let mut f: Fleet = serde_json::from_str(&serde_json::to_string(&f).unwrap()).unwrap();
+    f.start(500 * MIN);
+    assert!(f.alarms(501 * MIN).is_empty());
+    assert_eq!(f.main_hub("s"), Some("a"));
+    assert_eq!(f.alarms(505 * MIN), [Alarm::SiteOffline { site: "site".into() }]);
+    beats(&mut f, &["a", "b"], 505, 540);
+    assert_eq!(f.connection("s", 540 * MIN), Some(Late));
+}
+
+#[test]
+fn registering_again_keeps_what_is_known() {
+    let mut f = fleet(&["h"], &["s"]);
+    f.apply(&heard("s", "h", MIN), MIN).unwrap();
+    f.add_sensor("s", "other", 5 * MIN);
+    f.add_hub("h", "other", MIN);
+    assert_eq!(f.last_heard("s"), Some(MIN));
+    f.retain(|_| false, |_| true);
+    assert_eq!(f.connection("h", MIN), None);
+}

@@ -1,6 +1,7 @@
 # The FleetCraft model
 
-Draft 0.1, 31 December 2026. Only the connection states and their alarms are implemented. Figures are design targets, not measurements.
+Draft 0.1, 31 December 2026. Implemented so far: connection states, areas, places,
+placements, roles with tokens, audit log, simple alarms ([server](server.md)). Figures are design targets, not measurements.
 
 ## Entities
 
