@@ -235,6 +235,6 @@ pub fn forecast(days: &[(Day, f64)]) -> Option<Forecast> {
         per_day_before: if long { slopes(before).map(|s| s.0).filter(|s| *s > 0.0) } else { None },
         likely: Some(now / use_),
         earliest: Some(now / high / WIDER),
-        latest: (low > 0.0).then(|| now / low * WIDER),
+        latest: (low > 0.0).then_some(now / low * WIDER),
     })
 }
