@@ -1,6 +1,6 @@
 # The FleetCraft model
 
-Draft 0.1, 31 December 2026. Nothing here is implemented yet. Figures are design targets, not measurements.
+Draft 0.1, 31 December 2026. Only the connection states and their alarms are implemented. Figures are design targets, not measurements.
 
 ## Entities
 
@@ -85,15 +85,25 @@ makes a new place on the spot.
 
 ## Connection
 
+**Silence proves something only if somebody was listening.**
+
 | State | When |
 |---|---|
+| waiting | registered, never heard |
 | online | last message less than 2 x the device's own reporting interval ago |
-| late | 2 to 4 x |
-| offline | more than 4 x |
-| unknown | every hub that has heard the device is itself offline |
+| late | longer than that, but silence is not proven |
+| offline | a hub: silent for more than 4 x its interval. A sensor: silence is proven |
+| unknown | the hubs that hear the sensor are silent themselves |
 
-The factors are defaults of the device type and can be changed. *Unknown* comes before the others: nothing can be said of a
-sensor when nobody is listening.
+Silence of a sensor is proven when a hub has listened without a break for more than 4 intervals, and a living sensor would
+have stayed unheard for so long with a probability of less than 1 in 10 000. The probability comes from the share of
+the sensor's transmissions that each hub has heard before, less the uncertainty of that share. So a hub that hears every
+message proves it in 4 intervals, one that hears half needs many more, and one that heard the sensor once proves nothing.
+A hub that has been away starts its listening from the beginning.
+
+Alarms follow: a silent hub is one alarm, a site whose every hub is silent is one alarm, and an unknown sensor is none. The
+factors are defaults of the device type and can be changed. This part is implemented in [crates/model](../crates/model) and
+tried in the [simulator](simulator.md).
 
 ## Health
 

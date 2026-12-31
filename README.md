@@ -5,7 +5,8 @@ FleetCraft is part of [Hardcraft](https://hardcraft.ai): open tools for embedded
 Fleet management for hubs, sensors and their SIMs: what devices there are, where they are, how they are doing, what version they run and
 who may do what. For anyone with more devices than fit in one head, from one field of sensors to many sites.
 
-> **Status:** started 31 December 2026, plan stage. The [model](docs/model.md) is a draft. **There is no code to run yet.**
+> **Status:** started 31 December 2026, plan stage. The [model](docs/model.md) is a draft. A
+> [simulator](docs/simulator.md) and the connection states run; **there is no server and no pages yet.**
 
 ## The idea
 
@@ -39,6 +40,7 @@ who may do what. For anyone with more devices than fit in one head, from one fie
 ## Read more
 
 - [The model](docs/model.md): devices, places, provisioning and installation, data and energy budgets, SIMs, billing, health, alarms, updates, maintenance, rights, interfaces.
+- [The simulator](docs/simulator.md): a fleet that breaks on purpose, and what the model makes of it.
 - [Working notes](FLEETCRAFT.md): what is decided, what is open, what comes first.
 - [llms.txt](llms.txt): the same in short, for AI assistants.
 

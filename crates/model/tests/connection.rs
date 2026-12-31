@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: Apache-2.0
+use fleetcraft_model::{Alarm, Connection::*, Event, Factors, Fleet, Millis};
+
+const S: Millis = 1000;
+const MIN: Millis = 60 * S;
+
+fn heard(device: &str, hub: &str, t: Millis) -> Event {
+    Event::Heard { device: device.into(), hub: hub.into(), t, rssi: Some(-80.0), snr: None }
+}
+
+fn beat(hub: &str, t: Millis) -> Event {
+    Event::Status { device: hub.into(), t, fw: None, battery_mv: None, uptime_s: None }
+}
+
+/// One site, hubs that beat every minute, sensors that report every ten.
+fn fleet(hubs: &[&str], sensors: &[&str]) -> Fleet {
+    let mut f = Fleet::new(Factors::default());
+    hubs.iter().for_each(|h| f.add_hub(h, "site", MIN));
+    sensors.iter().for_each(|s| f.add_sensor(s, "site", 10 * MIN));
+    f
+}
+
+/// Hubs beat every minute from `from` to `to`.
+fn beats(f: &mut Fleet, hubs: &[&str], from: Millis, to: Millis) {
+    for m in from..=to {
+        hubs.iter().for_each(|h| f.apply(&beat(h, m * MIN), m * MIN).unwrap());
+    }
+}
+
+#[test]
+fn never_heard_is_waiting() {
+    let f = fleet(&["h"], &["s"]);
+    assert_eq!(f.connection("h", MIN), Some(Waiting));
+    assert_eq!(f.connection("s", MIN), Some(Waiting));
+    assert_eq!(f.connection("nobody", MIN), None);
+    assert!(f.alarms(MIN).is_empty());
+}
+
+#[test]
+fn silent_sensor_goes_late_then_offline_when_its_hub_listens() {
+    let mut f = fleet(&["h"], &["s"]);
+    f.apply(&heard("s", "h", 0), 0).unwrap();
+    beats(&mut f, &["h"], 0, 19);
+    assert_eq!(f.connection("s", 19 * MIN), Some(Online));
+    beats(&mut f, &["h"], 20, 40);
+    assert_eq!(f.connection("s", 40 * MIN), Some(Late));
+    beats(&mut f, &["h"], 41, 41);
+    assert_eq!(f.connection("s", 41 * MIN), Some(Offline));
+    assert_eq!(f.alarms(41 * MIN), [Alarm::SensorOffline { sensor: "s".into() }]);
+}
+
+#[test]
+fn dead_hub_is_one_alarm_and_its_sensors_are_unknown() {
+    let sensors: Vec<String> = (0..40).map(|i| format!("s{i}")).collect();
+    let names: Vec<&str> = sensors.iter().map(String::as_str).collect();
+    let mut f = fleet(&["h"], &names);
+    names.iter().for_each(|s| f.apply(&heard(s, "h", 0), 0).unwrap());
+    beats(&mut f, &["h"], 0, 5);
+    for m in 10..600 {
+        assert_eq!(f.alarms(m * MIN), [Alarm::HubOffline { hub: "h".into() }], "minute {m}");
+        assert_eq!(f.unknown_at("site", m * MIN), 40);
+    }
+}
+
+#[test]
+fn fast_sensor_does_not_go_offline_before_its_hub_does() {
+    let mut f = Fleet::new(Factors::default());
+    f.add_hub("h", "site", MIN);
+    f.add_sensor("s", "site", 5 * S);
+    beats(&mut f, &["h"], 0, 0);
+    f.apply(&heard("s", "h", 0), 0).unwrap();
+    for s in 0..600 {
+        assert_ne!(f.connection("s", s * S), Some(Offline), "second {s}");
+    }
+    assert_eq!(f.connection("s", 600 * S), Some(Unknown));
+}
+
+#[test]
+fn hub_that_returns_must_listen_before_a_sensor_is_blamed() {
+    let mut f = fleet(&["h"], &["s"]);
+    f.apply(&heard("s", "h", 0), 0).unwrap();
+    beats(&mut f, &["h"], 0, 1);
+    beats(&mut f, &["h"], 300, 340);
+    assert_eq!(f.connection("s", 340 * MIN), Some(Late));
+    beats(&mut f, &["h"], 341, 341);
+    assert_eq!(f.connection("s", 341 * MIN), Some(Offline));
+}
+
+#[test]
+fn another_hub_keeps_the_sensor_known() {
+    let mut f = fleet(&["a", "b"], &["s"]);
+    f.apply(&heard("s", "a", 0), 0).unwrap();
+    f.apply(&heard("s", "b", 0), 0).unwrap();
+    beats(&mut f, &["a", "b"], 0, 1);
+    beats(&mut f, &["b"], 2, 15);
+    assert_eq!(f.connection("s", 15 * MIN), Some(Online));
+    assert_eq!(f.alarms(15 * MIN), [Alarm::HubOffline { hub: "a".into() }]);
+    assert!(f.depend_on("a").is_empty());
+}
+
+#[test]
+fn hub_that_heard_the_sensor_once_proves_nothing() {
+    let mut f = fleet(&["near", "far"], &["s"]);
+    for i in 0..20 {
+        let t = i * 10 * MIN;
+        beats(&mut f, &["near", "far"], i * 10, i * 10 + 9);
+        f.apply(&heard("s", "near", t), t).unwrap();
+        if i == 10 {
+            f.apply(&heard("s", "far", t), t).unwrap();
+        }
+    }
+    assert_eq!(f.main_hub("s"), Some("near"));
+    assert_eq!(f.depend_on("near"), ["s"]);
+    beats(&mut f, &["far"], 200, 400);
+    assert_eq!(f.connection("s", 400 * MIN), Some(Unknown));
+    assert_eq!(f.alarms(400 * MIN), [Alarm::HubOffline { hub: "near".into() }]);
+}
+
+#[test]
+fn whole_site_is_one_alarm_even_when_hubs_fall_silent_at_different_moments() {
+    let mut f = fleet(&["a", "b"], &["s"]);
+    f.apply(&heard("s", "a", 0), 0).unwrap();
+    beats(&mut f, &["a", "b"], 0, 9);
+    f.apply(&beat("b", 9 * MIN + 50 * S), 9 * MIN + 50 * S).unwrap();
+    for s in (10 * 60)..(60 * 60) {
+        for alarm in f.alarms(s * S) {
+            assert_eq!(alarm, Alarm::SiteOffline { site: "site".into() }, "second {s}");
+        }
+    }
+    assert_eq!(f.alarms(3600 * S).len(), 1);
+}
+
+#[test]
+fn late_and_repeated_events_do_not_turn_time_back() {
+    let mut f = fleet(&["h"], &["s"]);
+    beats(&mut f, &["h"], 0, 100);
+    f.apply(&heard("s", "h", 100 * MIN), 100 * MIN).unwrap();
+    f.apply(&heard("s", "h", 50 * MIN), 100 * MIN).unwrap();
+    f.apply(&heard("s", "h", 100 * MIN), 100 * MIN).unwrap();
+    assert_eq!(f.connection("s", 101 * MIN), Some(Online));
+    let share = f.receptions("s").next().unwrap().1.share;
+    assert!((share - 1.0).abs() < 1e-6);
+}
+
+#[test]
+fn unregistered_devices_are_refused() {
+    let mut f = fleet(&["h"], &["s"]);
+    assert!(f.apply(&heard("x", "h", 0), 0).is_err());
+    assert!(f.apply(&heard("s", "x", 0), 0).is_err());
+    assert!(f.apply(&beat("x", 0), 0).is_err());
+}

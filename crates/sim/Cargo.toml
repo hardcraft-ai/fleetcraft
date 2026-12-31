@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "fleetcraft-sim"
+description = "A simulated fleet of hubs and sensors with breaks, dead devices and a bad update"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+fleetcraft-model = { path = "../model" }
+serde_json = "1"
